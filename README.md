@@ -15,23 +15,18 @@
 - **알람**: 공부 시작 / 휴식 시작 / 미리 알림(1~10분 전), 소리 + 진동 + 알림
 - 바꾼 내용은 기기 안(localStorage)에 저장돼
 
-## 알람 주의
-웹으로 열면 **앱 화면이 켜져 있을 때만** 확실하게 울려. 화면이 꺼지면 브라우저가 타이머를 멈추거든.
-APK로 만들 때 아래처럼 Capacitor + Local Notifications를 쓰면, 앱이 다음 48시간 알람을 기기에 미리 예약해서 화면이 꺼져도 울려 (`app.js`의 `scheduleNative`).
+## 웹 vs 앱
+| | 웹 (GitHub Pages) | 앱 (APK, `app/` 폴더) |
+|---|---|---|
+| 저장 | 브라우저에만 | 폰 + PyNest 계정(Supabase `tt_settings`) |
+| 다른 기기와 같게 | ✗ | PyNest ID로 로그인하면 어느 폰이든 같아짐 |
+| 알람 | 화면 켜져 있을 때만 | 화면 꺼져도 울림 (기기 알림 예약, 재부팅 후에도 유지) |
+| 추가 기능 | – | 공부 완료 체크·주간 달성률, 집중 화면 |
 
-## APK 만들기 (Capacitor)
-Node.js랑 Android Studio가 필요해.
+웹 파일(루트)을 고치면 앱에도 들어가. 앱에만 있는 코드는 `app/src/`에 있어.
 
-```bash
-npm init -y
-npm i @capacitor/core @capacitor/cli @capacitor/android @capacitor/local-notifications
-npx cap init "공부 교시표" com.whale7777.timetable --web-dir www
-mkdir www && cp index.html style.css app.js sw.js manifest.webmanifest www/ && cp -r icons www/
-npx cap add android
-npx cap sync android
-npx cap open android      # Android Studio에서 Build > Build APK(s)
-```
+## 앱 빌드
+- **노트북 없이**: GitHub → Actions → **Android APK** → Run workflow → 몇 분 뒤 Releases의 `app-latest`에 `study-timetable.apk`
+- **직접**: `cd app && npm ci && node build-www.mjs && npx cap sync android && cd android && ./gradlew assembleDebug`
 
-파일을 고친 다음에는 `www/`에 다시 복사하고 `npx cap sync android`를 실행하면 돼.
-
-PWA 그대로 APK로 만들고 싶으면 [PWABuilder](https://www.pwabuilder.com)에 Pages 주소를 넣어도 돼. 다만 이 방법은 화면이 꺼졌을 때 알람이 안 울려.
+디버그 서명이라, 다른 곳에서 빌드한 APK로 업데이트할 때 "설치 안 됨"이 뜨면 기존 앱을 지우고 깔면 돼. 설정은 계정에 있어서 로그인하면 돌아와.

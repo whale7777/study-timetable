@@ -1,0 +1,21 @@
+{
+  "name": "study-timetable-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "공부 교시표 안드로이드 앱 (Capacitor)",
+  "type": "module",
+  "scripts": {
+    "www": "node build-www.mjs",
+    "sync": "node build-www.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@supabase/supabase-js": "^2.119.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^3.0.5",
+    "@capacitor/cli": "^7.6.11"
+  }
+}

@@ -36,7 +36,12 @@ let base = store.get("tt.base", null);
 if(!Array.isArray(base) || base.length !== DEFAULT.length) base = clone(DEFAULT);
 let ovr = store.get("tt.ovr", {});                     // "YYYY-MM-DD|r" -> 과목 (이번 주만)
 let set = Object.assign({mode:"std", alarm:false, study:true, brk:true, pre:0, vib:true}, store.get("tt.set", {}));
-const save = () => { store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); };
+const APP = !!window.TT_APP;                          // APK 앱에서만 켜지는 기능 (공부 완료 체크 등)
+let done = store.get("tt.done", {});                   // "YYYY-MM-DD|r" -> 1 (그 교시 공부 완료)
+const save = () => {
+  store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
+  if(window.ttOnSave) window.ttOnSave();               // 앱: 서버 동기화
+};
 
 /* ============ 날짜 도우미 ============ */
 const pad = n => String(n).padStart(2,"0");
@@ -59,7 +64,9 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
 (function cleanOvr(){
   const cut = dateKey(addDays(studyDay(), -14));
   for(const k of Object.keys(ovr)) if(k.split("|")[0] < cut) delete ovr[k];
-  save();
+  const cut2 = dateKey(addDays(studyDay(), -56));
+  for(const k of Object.keys(done)) if(k.split("|")[0] < cut2) delete done[k];
+  store.set("tt.ovr", ovr); store.set("tt.done", done);
 })();
 
 /* ============ 교시 계산 ============ */
@@ -173,9 +180,10 @@ function render(){
     wk.forEach((dt, d) => {
       const x = slotOf(dt, r), isOvr = (dateKey(dt)+"|"+r) in ovr;
       const isCur = cur && cur.slot.r===r && dateKey(cur.slot.day)===dateKey(dt);
-      const cls = [d===td?"today":"", x&&x.fixed?"fixed":"", isCur?"cur":"", isOvr?"ovr":""].join(" ");
+      const isDone = APP && x && !x.fixed && done[dateKey(dt)+"|"+r];
+      const cls = [d===td?"today":"", x&&x.fixed?"fixed":"", isCur?"cur":"", isOvr?"ovr":"", isDone?"done":""].join(" ");
       const bg = x ? `style="background:${color(x.s)}"` : "";
-      const inner = x ? `${esc(x.s)}${x.fixed?"":`<small>${fmt(x.a)}~${fmt(x.b)}</small>`}` : "";
+      const inner = x ? `${isDone?"✓ ":""}${esc(x.s)}${x.fixed?"":`<small>${fmt(x.a)}~${fmt(x.b)}</small>`}` : "";
       h += `<td class="${cls}" ${bg} data-d="${d}" data-r="${r}"><div class="c">${inner}</div></td>`;
     });
     h += "</tr>";
@@ -194,18 +202,24 @@ function render(){
     const t0 = day.getTime(), isPast = !isCur && t0 + end*60000 < now;
     const isOvr = (dateKey(day)+"|"+r) in ovr;
     const ph = x.fixed ? "" : (set.mode==="pomo" ? "25+5+25+5" : "50+10");
-    dh += `<div class="row ${isCur?'cur':''} ${isPast?'past':''} ${isOvr?'ovr':''}" data-d="${selDay}" data-r="${r}">
-      <span class="tm">${fmt(x.a)}~${fmt(end)}</span><span class="sb" style="background:${color(x.s)}">${esc(x.s)}</span><span class="ph">${ph}</span></div>`;
+    const isDone = APP && !x.fixed && done[dateKey(day)+"|"+r];
+    const chk = (APP && !x.fixed) ? `<button type="button" class="chk ${isDone?'on':''}" data-chk="${dateKey(day)}|${r}" aria-label="완료">${isDone?"✓":""}</button>` : "";
+    dh += `<div class="row ${isCur?'cur':''} ${isPast&&!isDone?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${selDay}" data-r="${r}">
+      <span class="tm">${fmt(x.a)}~${fmt(end)}</span><span class="sb" style="background:${color(x.s)}">${esc(x.s)}</span><span class="ph">${ph}</span>${chk}</div>`;
   }
   $("dayList").innerHTML = dh || `<div class="muted">이날은 교시가 없어</div>`;
 
   // 이번 주 합계
-  const cnt = {}; let total = 0;
-  wk.forEach(dt => slotsOfDay(dt).forEach(x => { if(!x.fixed){ cnt[x.s]=(cnt[x.s]||0)+1; total++; } }));
+  const cnt = {}, fin = {}; let total = 0, totalDone = 0;
+  wk.forEach(dt => slotsOfDay(dt).forEach(x => {
+    if(x.fixed) return;
+    cnt[x.s]=(cnt[x.s]||0)+1; total++;
+    if(done[dateKey(dt)+"|"+x.r]){ fin[x.s]=(fin[x.s]||0)+1; totalDone++; }
+  }));
   const names = [...SUBJECTS, ...Object.keys(cnt).filter(s=>!SUBJECTS.includes(s))];
   $("totals").innerHTML = names.filter(s=>cnt[s]||SUBJECTS.includes(s))
-    .map(s=>`<span style="background:${color(s)}">${esc(s)} ${cnt[s]||0}</span>`).join("")
-    + `<span style="background:#f1f1f1">이번 주 ${total}교시</span>`;
+    .map(s=>`<span style="background:${color(s)}">${esc(s)} ${APP ? `${fin[s]||0}/` : ""}${cnt[s]||0}</span>`).join("")
+    + `<span style="background:#f1f1f1">이번 주 ${APP ? `${totalDone}/${total}교시 완료 (${total?Math.round(100*totalDone/total):0}%)` : `${total}교시`}</span>`;
 }
 function color(s){
   if(COLORS[s]) return COLORS[s];
@@ -253,6 +267,12 @@ $("dlgEdit").addEventListener("close", () => {
   edTarget = null; save(); render(); scheduleNative();
 });
 function onCell(e){
+  const c = e.target.closest("[data-chk]");
+  if(c && APP){
+    const k = c.dataset.chk;
+    if(done[k]) delete done[k]; else done[k] = 1;
+    save(); render(); return;
+  }
   if(!editing) return;
   const el = e.target.closest("[data-r]"); if(!el) return;
   openEdit(+el.dataset.d, +el.dataset.r);
@@ -280,7 +300,19 @@ $("dlgSet").addEventListener("change", () => {
   set.pre = +$("stPre").value; set.vib = $("stVib").checked;
   save(); render(); scheduleNative();
 });
-$("stTest").onclick = () => { unlockAudio(); fire("🔔 알람 테스트야!", true); };
+$("stTest").onclick = async () => {
+  unlockAudio();
+  const LN = nativeLN();
+  if(LN){
+    try{
+      const perm = await LN.requestPermissions();
+      if(perm.display !== "granted"){ toast("알림 권한을 허용해줘"); return; }
+      if(!channelMade){ await LN.createChannel({id:"tt-alarm", name:"교시 알람", importance:5, visibility:1, vibration:true}); channelMade = true; }
+      await LN.schedule({notifications:[{id:999, title:"공부 교시표", body:"🔔 알람 테스트야! (5초 뒤 울림)", channelId:"tt-alarm", schedule:{at:new Date(Date.now()+5000), allowWhileIdle:true}}]});
+      toast("5초 뒤에 알림이 와. 화면 꺼도 돼");
+    }catch(e){ toast("알림 예약 실패: "+e.message); }
+  }else fire("🔔 알람 테스트야!", true);
+};
 $("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")){ ovr = {}; save(); render(); scheduleNative(); toast("지웠어"); } };
 $("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")){ base = clone(DEFAULT); ovr = {}; save(); render(); scheduleNative(); toast("처음 시간표로 돌렸어"); } };
 
@@ -339,7 +371,8 @@ function tick(){
   const now = Date.now();
   // 너무 오래 멈춰 있었으면(화면 꺼짐 등) 지난 알람은 2분 이내 것만 울림
   const from = Math.max(lastTick, now - 120000);
-  if(set.alarm) upcomingEvents(from, now).slice(-1).forEach(e => fire(e.msg));
+  // 앱(APK)에서는 기기 알림이 대신 울리므로 화면 알람은 끈다 (중복 방지)
+  if(set.alarm && !nativeLN()) upcomingEvents(from, now).slice(-1).forEach(e => fire(e.msg));
   lastTick = now;
   render();
 }
@@ -348,7 +381,7 @@ $("btnAlarm").onclick = async () => {
   set.alarm = !set.alarm; save();
   if(set.alarm){
     if("Notification" in window && Notification.permission === "default"){ try{ await Notification.requestPermission(); }catch{} }
-    toast("알람 켰어. 이 화면을 켜 둬야 확실하게 울려");
+    toast(nativeLN() ? "알람 켰어. 화면이 꺼져도 울려" : "알람 켰어. 이 화면을 켜 둬야 확실하게 울려");
   }else toast("알람 껐어");
   render(); scheduleNative();
 };
@@ -357,19 +390,32 @@ document.addEventListener("pointerdown", unlockAudio, {once:true});
 
 /* ============ APK(Capacitor)용: 기기 알림 예약 ============ */
 // Capacitor로 감싸서 APK를 만들면 @capacitor/local-notifications 로 화면이 꺼져도 울리게 예약한다.
-async function scheduleNative(){
-  const LN = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
-  if(!LN) return;
-  try{
-    const pend = await LN.getPending();
-    if(pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n=>({id:n.id}))});
-    if(!set.alarm) return;
-    await LN.requestPermissions();
-    const now = Date.now();
-    const list = upcomingEvents(now, now + 48*3600000).slice(0, 60)
-      .map((e, i) => ({id: i+1, title:"공부 교시표", body:e.msg, schedule:{at:new Date(e.ms), allowWhileIdle:true}}));
-    if(list.length) await LN.schedule({notifications: list});
-  }catch(err){ console.warn("native schedule", err); }
+function nativeLN(){
+  const C = window.Capacitor;
+  return (C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.LocalNotifications) || null;
+}
+let nativeBusy = null, channelMade = false;
+function scheduleNative(){
+  const LN = nativeLN(); if(!LN) return;
+  // 여러 번 연달아 불려도 마지막 한 번만 반영되게 이어 붙임
+  nativeBusy = (nativeBusy || Promise.resolve()).then(async () => {
+    try{
+      const pend = await LN.getPending();
+      if(pend.notifications.length) await LN.cancel({notifications: pend.notifications.map(n=>({id:n.id}))});
+      if(!set.alarm) return;
+      const perm = await LN.requestPermissions();
+      if(perm.display !== "granted") return;
+      if(!channelMade){
+        await LN.createChannel({id:"tt-alarm", name:"교시 알람", description:"공부·휴식 시작 알림", importance:5, visibility:1, vibration:!!set.vib, lights:true});
+        channelMade = true;
+      }
+      const now = Date.now();
+      const list = upcomingEvents(now, now + 48*3600000).slice(0, 60)
+        .map((e, i) => ({id: 1000+i, title:"공부 교시표", body:e.msg, channelId:"tt-alarm",
+                         schedule:{at:new Date(e.ms), allowWhileIdle:true}}));
+      if(list.length) await LN.schedule({notifications: list});
+    }catch(err){ console.warn("native schedule", err); }
+  });
 }
 
 /* ============ 토스트 ============ */
@@ -383,8 +429,22 @@ function toast(msg, sticky){
   toastTimer = setTimeout(() => { t.hidden = true; }, sticky ? 60000 : 2200);
 }
 
+/* ============ 앱(APK)에서 쓰는 연결고리 ============ */
+window.TT = {
+  getData: () => ({base, ovr, set, done}),
+  apply(d){                                            // 서버에서 받은 설정 적용
+    if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
+    if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
+    if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
+    if(d.done && typeof d.done === "object") done = d.done;
+    store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
+    render(); scheduleNative();
+  },
+  curState, fmt, render, toast, scheduleNative, unlockAudio,
+};
+
 /* ============ 시작 ============ */
-if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+if(!APP && "serviceWorker" in navigator && location.protocol.startsWith("http")){
   navigator.serviceWorker.register("sw.js").then(r => { swReg = r; }).catch(()=>{});
 }
 render();

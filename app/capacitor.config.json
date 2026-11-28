@@ -1,0 +1,14 @@
+{
+  "appId": "com.whale7777.timetable",
+  "appName": "공부 교시표",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#fafaf7"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_tt",
+      "iconColor": "#3a6ea5"
+    }
+  }
+}
