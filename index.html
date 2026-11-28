@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#3a6ea5">
+<title>공부 교시표</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="title">
+    <h1>공부 교시표</h1>
+    <div class="muted" id="modeLabel"></div>
+  </div>
+  <div class="tools">
+    <button id="btnEdit" class="tool" title="편집">✏️ 편집</button>
+    <button id="btnSet" class="tool" title="설정">⚙️</button>
+  </div>
+</header>
+
+<main>
+  <section class="now">
+    <div class="now-main">
+      <div class="label">지금</div>
+      <div class="val" id="nowVal">-</div>
+      <div class="sub" id="nowSub"></div>
+      <div class="bar"><i id="nowBar"></i></div>
+    </div>
+    <div class="now-next">
+      <div class="label">다음 공부</div>
+      <div class="val small" id="nextVal">-</div>
+      <div class="sub" id="nextSub"></div>
+    </div>
+    <button id="btnAlarm" class="alarm-btn">🔕 알람 꺼짐</button>
+  </section>
+
+  <div class="viewbar">
+    <div class="seg">
+      <button id="tabWeek">📅 일주일 시간표</button>
+      <button id="tabDay">오늘 / 하루</button>
+    </div>
+    <div class="weekinfo muted" id="weekInfo"></div>
+  </div>
+
+  <div id="editHint" class="edit-hint" hidden>편집 중이야. 바꿀 칸을 눌러줘. <button id="editDone">완료</button></div>
+
+  <div class="wrap" id="weekView"><table id="grid"></table></div>
+
+  <div id="dayView" hidden>
+    <div class="day-days" id="dayBtns"></div>
+    <div id="dayList"></div>
+  </div>
+
+  <div class="totals" id="totals"></div>
+  <div class="note">
+    00~02시 교시는 전날 칸에 들어가 있어. 점선 칸 = 이번 주만 바꾼 칸.<br>
+    월·수·금은 정각 시작, 화·목·토·일은 학원 끝나고 :10 시작.
+  </div>
+</main>
+
+<!-- 칸 편집 -->
+<dialog id="dlgEdit">
+  <form method="dialog" class="dlg">
+    <h2 id="edTitle">칸 편집</h2>
+    <div class="muted" id="edInfo"></div>
+    <div class="chips" id="edChips"></div>
+    <label class="row-in">직접 입력 <input id="edCustom" maxlength="8" placeholder="예: 국어"></label>
+    <fieldset class="scope">
+      <label><input type="radio" name="scope" value="once" checked> <span id="edOnceLabel">이번 주만</span></label>
+      <label><input type="radio" name="scope" value="perm"> 매주 계속 (영구)</label>
+    </fieldset>
+    <div class="dlg-btns">
+      <button value="revert" id="edRevert" class="ghost">원래대로</button>
+      <span class="sp"></span>
+      <button value="cancel" class="ghost">취소</button>
+      <button value="save" class="primary" id="edSave">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 설정 -->
+<dialog id="dlgSet">
+  <form method="dialog" class="dlg">
+    <h2>설정</h2>
+    <h3>교시 방식</h3>
+    <label class="opt"><input type="radio" name="mode" value="std"> 기본 · 50분 공부 + 10분 휴식</label>
+    <label class="opt"><input type="radio" name="mode" value="pomo"> 뽀모도로 · 25분 + 5분 + 25분 + 5분</label>
+
+    <h3>알람</h3>
+    <label class="opt"><input type="checkbox" id="stStudy"> 공부 시작할 때</label>
+    <label class="opt"><input type="checkbox" id="stBreak"> 휴식 시작할 때</label>
+    <label class="opt">미리 알림
+      <select id="stPre">
+        <option value="0">없음</option>
+        <option value="1">1분 전</option>
+        <option value="3">3분 전</option>
+        <option value="5">5분 전</option>
+        <option value="10">10분 전</option>
+      </select>
+    </label>
+    <label class="opt"><input type="checkbox" id="stVib"> 진동 (폰)</label>
+    <button type="button" id="stTest" class="ghost">🔔 알람 테스트</button>
+
+    <h3>초기화</h3>
+    <button type="button" id="stClearOnce" class="ghost">이번 주만 바꾼 것 모두 지우기</button>
+    <button type="button" id="stReset" class="ghost danger">처음 시간표로 되돌리기</button>
+
+    <div class="dlg-btns"><span class="sp"></span><button value="close" class="primary">닫기</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" hidden></div>
+
+<script src="app.js"></script>
+</body>
+</html>
