@@ -21,7 +21,21 @@ window.ttLockIsOn = () => st.enabled;
 /* ---------- 화면 ---------- */
 $("stClearOnce").previousElementSibling.insertAdjacentHTML("beforebegin", `
   <h3>📵 공부 잠금</h3>
-  <div id="lkBox" class="lk-box"></div>`);
+  <div id="lkBox" class="lk-box"></div>
+  <div id="mdBox" class="lk-box" hidden>
+    <h3>🌙 갤럭시 모드</h3>
+    <div class="muted">잠금이 걸리면 '모드 및 루틴'에서 고른 모드를 대신 눌러서 켜줘. 공부 시간 동안 계속 켜둬.</div>
+    <label class="row-in" style="margin-top:6px">모드 이름 <input id="mdName" placeholder="예: 공부" maxlength="30"></label>
+    <div class="muted">모드 및 루틴 → 모드 탭에 보이는 이름 그대로 써줘 (띄어쓰기까지)</div>
+    <label class="opt"><input type="checkbox" id="mdKeep"> 공부 잠금 동안 이 모드 켜두기</label>
+    <label class="opt"><input type="checkbox" id="mdOff"> 잠금 끝나면 모드 끄기</label>
+    <label class="opt"><input type="checkbox" id="mdShade"> 잠금 중 알림창·빠른 설정 막기 (거기서 모드를 못 끄게)</label>
+    <div style="display:flex;gap:6px">
+      <button type="button" class="ghost" id="mdTestOn" style="flex:1">지금 켜보기</button>
+      <button type="button" class="ghost" id="mdTestOff" style="flex:1">지금 꺼보기</button>
+    </div>
+    <details><summary class="muted">동작 기록</summary><pre id="mdLog" class="md-log"></pre></details>
+  </div>`);
 document.body.insertAdjacentHTML("beforeend", `
 <dialog id="dlgLock" class="lock-dlg">
   <div class="lock">
@@ -84,8 +98,10 @@ window.ttScheduleChanged = pushWindows;
 function drawBox(){
   const box = $("lkBox"); if(!box) return;
   const user = window.ttUser();
-  if(!SL){ box.innerHTML = `<div class="muted">안드로이드 앱에서만 돼</div>`; return; }
+  if(!SL){ box.innerHTML = `<div class="muted">안드로이드 앱에서만 돼</div>`; $("mdBox").hidden = true; return; }
+  $("mdBox").hidden = !user;
   if(!user){ box.innerHTML = `<div class="muted">PyNest 계정으로 로그인한 사람만 쓸 수 있어 (☁️ 버튼)</div>`; return; }
+  drawMode();
   if(st.enabled){
     box.innerHTML = `
       <div class="lk-on">켜짐 · 공부 시간엔 전화·메시지만 돼</div>
@@ -113,6 +129,32 @@ function drawBox(){
 $("btnSet").addEventListener("click", () => { drawBox(); refresh(); });
 window.ttOnLogin.push(() => refresh());
 
+/* ---------- 갤럭시 모드 ---------- */
+async function drawMode(){
+  let m; try{ m = await SL.getMode(); }catch{ return; }
+  if(document.activeElement !== $("mdName")) $("mdName").value = m.name;
+  $("mdKeep").checked = m.keep; $("mdOff").checked = m.offAfter; $("mdShade").checked = m.blockShade;
+  $("mdLog").textContent = m.log || "아직 기록 없음";
+  if(!m.hasRoutines && !$("mdHint")) $("mdLog").insertAdjacentHTML("beforebegin", `<div id="mdHint" class="muted">모드 및 루틴 앱 아이콘이 없어서 설정 앱을 거쳐서 들어갈게 (조금 느려)</div>`);
+}
+async function saveMode(){
+  const name = $("mdName").value.trim();
+  if($("mdKeep").checked && !name){ $("mdKeep").checked = false; TT.toast("모드 이름부터 써줘"); }
+  await SL.setMode({name, keep:$("mdKeep").checked, offAfter:$("mdOff").checked, blockShade:$("mdShade").checked});
+}
+["mdName","mdKeep","mdOff","mdShade"].forEach(id => $(id).addEventListener("change", saveMode));
+async function testMode(on){
+  await saveMode();
+  if(!$("mdName").value.trim()){ TT.toast("모드 이름부터 써줘"); return; }
+  st = await SL.status();
+  if(!st.serviceOn){ guide(); return; }
+  try{ await SL.testMode({on}); TT.toast(on ? "모드 켜는 중… 잠깐 화면이 넘어갔다 돌아와" : "모드 끄는 중…"); }
+  catch(e){ TT.toast(e.message || "실패"); }
+}
+$("mdTestOn").onclick = () => testMode(true);
+$("mdTestOff").onclick = () => testMode(false);
+document.addEventListener("visibilitychange", () => { if(!document.hidden && $("dlgSet").open) drawMode(); });
+
 /* ---------- 켜기 ---------- */
 let waitingService = false;
 async function turnOn(){
@@ -127,7 +169,7 @@ async function turnOn(){
   TT.toast("공부 잠금 켰어. 다음 공부 교시부터 잠겨");
 }
 function guide(){
-  cdShow("접근성 권한이 필요해", "다른 앱을 막으려면 이 권한이 있어야 해. 화면 내용은 읽지 않고 지금 열린 앱 이름만 봐.",
+  cdShow("접근성 권한이 필요해", "다른 앱을 막고 갤럭시 모드를 대신 켜려면 이 권한이 있어야 해. 지금 열린 앱 이름이랑 모드 화면 버튼만 보고, 저장하거나 보내는 건 없어.",
     `<ol class="lk-steps">
       <li><b>접근성 설정 열기</b> → <b>설치된 앱</b> → <b>공부 잠금</b> → 켜기</li>
       <li>"제한된 설정"이라고 막히면: <b>앱 정보 열기</b> → 오른쪽 위 ⋮ → <b>제한된 설정 허용</b> 후 1번 다시</li>

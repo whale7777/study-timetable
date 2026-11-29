@@ -45,6 +45,40 @@ public class StudyLockPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 갤럭시 모드 설정: name(모드 이름), keep(잠금 중 켜두기), offAfter(끝나면 끄기), blockShade(알림창 막기) */
+    @PluginMethod
+    public void setMode(PluginCall call) {
+        LockStore.prefs(getContext()).edit()
+                .putString("modeName", call.getString("name", ""))
+                .putBoolean("modeKeep", Boolean.TRUE.equals(call.getBoolean("keep", false)))
+                .putBoolean("modeOffAfter", Boolean.TRUE.equals(call.getBoolean("offAfter", true)))
+                .putBoolean("blockShade", Boolean.TRUE.equals(call.getBoolean("blockShade", true)))
+                .apply();
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void getMode(PluginCall call) {
+        android.content.SharedPreferences p = LockStore.prefs(getContext());
+        JSObject r = new JSObject();
+        r.put("name", p.getString("modeName", ""));
+        r.put("keep", p.getBoolean("modeKeep", false));
+        r.put("offAfter", p.getBoolean("modeOffAfter", true));
+        r.put("blockShade", p.getBoolean("blockShade", true));
+        r.put("log", p.getString("log", ""));
+        r.put("hasRoutines", getContext().getPackageManager().getLaunchIntentForPackage(ModeDriver.ROUTINES_PKG) != null);
+        call.resolve(r);
+    }
+
+    /** 지금 모드 켜보기/꺼보기 (접근성 서비스가 켜져 있어야 함) */
+    @PluginMethod
+    public void testMode(PluginCall call) {
+        StudyLockService s = StudyLockService.instance;
+        if (s == null) { call.reject("접근성 서비스가 꺼져 있어"); return; }
+        s.testMode(Boolean.TRUE.equals(call.getBoolean("on", true)));
+        call.resolve();
+    }
+
     @PluginMethod
     public void openAccessibility(PluginCall call) {
         Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
