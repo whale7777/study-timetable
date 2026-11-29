@@ -155,6 +155,7 @@ $("accLogin").onclick = doLogin;
 $("accPw").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); doLogin(); } });
 $("accNow").onclick = async () => { $("accSync").textContent = "동기화 중…"; (lsGet("tt.dirty")==="1") ? await push() : await pull(); };
 $("accLogout").onclick = async () => {
+  if(window.ttLockIsOn && window.ttLockIsOn()){ TT.toast("공부 잠금을 먼저 꺼줘 (해제 코드 필요)"); return; }
   if(!confirm("로그아웃할까? 이 폰의 시간표는 그대로 남아")) return;
   await sb.auth.signOut();
   $("dlgAcc").close(); TT.toast("로그아웃했어");
@@ -190,4 +191,8 @@ document.querySelector(".now-main").title = "누르면 집중 화면";
 document.querySelector(".now-main .label").textContent = "지금 (누르면 집중 화면)";
 
 setStatus("로그인하면 다른 폰과 설정이 같아져");
+window.ttSb = sb;
+window.ttUser = () => user;
+window.ttOnLogin = [];
+sb.auth.onAuthStateChange(() => setTimeout(() => window.ttOnLogin.forEach(f => f()), 50));
 })();

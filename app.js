@@ -396,6 +396,7 @@ function nativeLN(){
 }
 let nativeBusy = null, channelMade = false;
 function scheduleNative(){
+  if(window.ttScheduleChanged) window.ttScheduleChanged();
   const LN = nativeLN(); if(!LN) return;
   // 여러 번 연달아 불려도 마지막 한 번만 반영되게 이어 붙임
   nativeBusy = (nativeBusy || Promise.resolve()).then(async () => {
@@ -438,9 +439,16 @@ window.TT = {
     if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
     if(d.done && typeof d.done === "object") done = d.done;
     store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
-    render(); scheduleNative();
+    render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },
   curState, fmt, render, toast, scheduleNative, unlockAudio,
+  // 잠금용: 기간 안의 공부/휴식 구간 [{t, ms, end, s}]
+  phases(fromMs, toMs){
+    const today = studyDay();
+    return [-1,0,1,2,3,4,5,6,7].flatMap(i => slotsOfDay(addDays(today,i))).flatMap(x => x.phases)
+      .filter(p => p.end > fromMs && p.ms < toMs).map(p => ({t:p.t, ms:p.ms, end:p.end, s:p.slot.s}))
+      .sort((a,b) => a.ms - b.ms);
+  },
 };
 
 /* ============ 시작 ============ */
