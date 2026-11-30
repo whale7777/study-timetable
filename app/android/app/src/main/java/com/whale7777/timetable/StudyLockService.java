@@ -1,100 +1,78 @@
 package com.whale7777.timetable;
 
 import android.accessibilityservice.AccessibilityService;
-import android.app.NotificationManager;
-import android.os.Build;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.provider.Telephony;
 import android.telecom.TelecomManager;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.WindowManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.InputMethodInfo;
 import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
- * 공부 잠금: 잠금 시간에 전화·메시지(+키보드, 시스템 화면)가 아닌 앱이 앞에 오면
- * 교시표 잠금 화면으로 돌려보낸다. 설정 앱도 막혀서 잠금 중에는 이 서비스를 끌 수 없다.
+ * 공부 잠금: 잠금 시간에 허용되지 않은 앱이 켜지면 그 앱 위에 차단 화면을 덮고 재생 중인 소리를 멈춘다.
+ * 홈 화면·전화·메시지·키보드·사용자가 고른 앱은 그냥 쓸 수 있다.
+ * 설정 앱도 막혀서 잠금 중에는 이 서비스를 끌 수 없다.
  */
 public class StudyLockService extends AccessibilityService {
 
-    // 전화·메시지·연락처·긴급 통화 (삼성 + 구글 + 기본 안드로이드)
     private static final Set<String> BASE_ALLOW = new HashSet<>(Arrays.asList(
             "com.samsung.android.dialer", "com.samsung.android.incallui", "com.samsung.android.messaging",
             "com.samsung.android.app.contacts", "com.samsung.android.contacts",
             "com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.contacts",
             "com.android.dialer", "com.android.incallui", "com.android.mms", "com.android.messaging",
             "com.android.contacts", "com.android.phone", "com.android.server.telecom",
-            "com.android.emergency", "com.samsung.android.emergency", "com.google.android.apps.safetyhub",
-            "com.android.systemui", "android"
+            "com.android.emergency", "com.samsung.android.emergency", "com.google.android.apps.safetyhub"
     ));
-
-    static StudyLockService instance;
+    // 알림창·키보드·시스템 창: 이 창이 떴다고 차단 화면을 걷지도 덮지도 않음
+    private Set<String> neutral = new HashSet<>(Arrays.asList("com.android.systemui", "android"));
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Set<String> allow = new HashSet<>();
-    private long lastKick = 0, lastModeRun = 0, lastShade = 0;
-    private boolean wasLocked = false;
-    private int filterAfterOn = -1;
-    ModeDriver mode;
+    private int allowVer = -1;
+    private WindowManager wm;
+    private View overlay;
+    private TextView ovTime, ovApp, ovLeft, ovLabel;
+    private LinearLayout ovQuick;
+    private String blockedPkg = null;
+    private long lastQuickDraw = -1;
 
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
-            try { modeTick(); } catch (Exception ignored) { }
             try { checkForeground(null); } catch (Exception ignored) { }
-            handler.postDelayed(this, 2000);
+            handler.postDelayed(this, overlay != null ? 1000 : 2000);
         }
     };
-
-    /* ---------- 갤럭시 모드 ---------- */
-    private boolean modeOn() { return LockStore.prefs(this).getBoolean("modeKeep", false) && !ModeDriver.modeName(this).isEmpty(); }
-
-    private int filter() {
-        try {
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            return nm.getCurrentInterruptionFilter();
-        } catch (Exception e) { return -1; }
-    }
-
-    /** 잠금 시작 → 모드 켜기, 잠금 끝 → (옵션) 모드 끄기, 잠금 중 모드가 꺼지면 다시 켜기 */
-    private void modeTick() {
-        boolean locked = LockStore.lockedUntil(this) > 0;
-        long now = System.currentTimeMillis();
-        if (locked && !wasLocked) {
-            wasLocked = true;
-            if (modeOn()) { lastModeRun = now; filterAfterOn = -1; mode.run(true); handler.postDelayed(() -> filterAfterOn = filter(), 20000); }
-            return;
-        }
-        if (!locked && wasLocked) {
-            wasLocked = false;
-            if (modeOn() && LockStore.prefs(this).getBoolean("modeOffAfter", true)) mode.run(false);
-            return;
-        }
-        // 잠금 중: 방해 금지가 들어가는 모드였는데 풀렸으면 다시 켬 (2분에 한 번까지)
-        if (locked && modeOn() && !mode.isRunning() && filterAfterOn > NotificationManager.INTERRUPTION_FILTER_ALL
-                && filter() == NotificationManager.INTERRUPTION_FILTER_ALL && now - lastModeRun > 120000) {
-            ModeDriver.log(this, "모드가 꺼진 것 같아서 다시 켬");
-            lastModeRun = now; mode.run(true);
-        }
-    }
-
-    /** 설정 화면의 '지금 켜보기/꺼보기' */
-    void testMode(boolean on) { mode.run(on); }
 
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
-        instance = this;
-        mode = new ModeDriver(this);
-        wasLocked = false;   // 잠금 중에 서비스가 다시 켜지면 모드도 다시 켬
+        wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         buildAllowList();
         handler.removeCallbacks(watchdog);
         handler.post(watchdog);
@@ -102,7 +80,12 @@ public class StudyLockService extends AccessibilityService {
 
     private void buildAllowList() {
         Set<String> s = new HashSet<>(BASE_ALLOW);
-        s.add(getPackageName());
+        s.addAll(LockStore.allowApps(this));
+        PackageManager pm = getPackageManager();
+        try {   // 홈 화면(런처)
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            for (ResolveInfo r : pm.queryIntentActivities(home, 0)) s.add(r.activityInfo.packageName);
+        } catch (Exception ignored) { }
         try {
             TelecomManager tm = (TelecomManager) getSystemService(Context.TELECOM_SERVICE);
             if (tm != null && tm.getDefaultDialerPackage() != null) s.add(tm.getDefaultDialerPackage());
@@ -111,80 +94,191 @@ public class StudyLockService extends AccessibilityService {
             String sms = Telephony.Sms.getDefaultSmsPackage(this);
             if (sms != null) s.add(sms);
         } catch (Exception ignored) { }
-        // 키보드 (해제 코드 입력할 때 필요)
-        try {
+        Set<String> n = new HashSet<>(Arrays.asList("com.android.systemui", "android"));
+        try {   // 키보드
             InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) {
-                List<InputMethodInfo> list = imm.getEnabledInputMethodList();
-                for (InputMethodInfo i : list) s.add(i.getPackageName());
-            }
+            if (imm != null) for (InputMethodInfo i : imm.getEnabledInputMethodList()) n.add(i.getPackageName());
         } catch (Exception ignored) { }
+        neutral = n;
         allow = s;
+        allowVer = LockStore.prefs(this).getInt("allowVer", 0);
     }
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null || event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         CharSequence pkg = event.getPackageName();
-        if (pkg != null && "com.android.systemui".contentEquals(pkg)) { maybeCloseShade(); return; }
-        checkForeground(pkg == null ? null : pkg.toString());
-    }
-
-    /** 잠금 중 알림창·빠른 설정을 내리면 바로 닫음 (빠른 설정에서 모드/방해 금지를 못 끄게) */
-    private void maybeCloseShade() {
-        if (LockStore.lockedUntil(this) == 0 || !LockStore.prefs(this).getBoolean("blockShade", true)) return;
-        if (mode != null && mode.isRunning()) return;
-        handler.postDelayed(() -> {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null || root.getPackageName() == null || !"com.android.systemui".contentEquals(root.getPackageName())) return;
-            if (!looksLikeShade(root)) return;
-            long now = System.currentTimeMillis();
-            if (now - lastShade < 400) return;
-            lastShade = now;
-            if (Build.VERSION.SDK_INT >= 31) performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE);
-            else performGlobalAction(GLOBAL_ACTION_BACK);
-        }, 150);
-    }
-
-    private static boolean looksLikeShade(AccessibilityNodeInfo root) {
-        java.util.ArrayList<AccessibilityNodeInfo> q = new java.util.ArrayList<>();
-        q.add(root);
-        for (int i = 0; i < q.size() && i < 250; i++) {
-            AccessibilityNodeInfo n = q.get(i);
-            if (n == null) continue;
-            String id = n.getViewIdResourceName();
-            if (id != null && (id.contains("quick_settings") || id.contains("qs_") || id.contains("notification_panel")
-                    || id.contains("notification_stack") || id.contains("shade"))) return true;
-            for (int c = 0; c < n.getChildCount(); c++) q.add(n.getChild(c));
-        }
-        return false;
+        if (pkg == null) return;
+        String p = pkg.toString();
+        // 우리 차단 화면이 만든 이벤트는 무시 (교시표 화면이 실제로 떠 있을 때만 허용 처리)
+        if (p.equals(getPackageName()) && !MainActivity.visible) return;
+        if (neutral.contains(p)) return;
+        checkForeground(p);
     }
 
     private void checkForeground(String pkg) {
-        if (LockStore.lockedUntil(this) == 0) return;
+        if (LockStore.prefs(this).getInt("allowVer", 0) != allowVer) buildAllowList();
+        if (LockStore.lockedUntil(this) == 0) { hideOverlay(); return; }
         if (pkg == null) {
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            if (root == null || root.getPackageName() == null) return;
+            if (root == null || root.getPackageName() == null) { updateOverlay(); return; }
             pkg = root.getPackageName().toString();
+            if ((pkg.equals(getPackageName()) && !MainActivity.visible) || neutral.contains(pkg)) { updateOverlay(); return; }
         }
-        if (allow.contains(pkg)) return;
-        // 모드를 켜는 중에는 모드 및 루틴 / 설정 화면을 잠깐 허용
-        if (mode != null && mode.isRunning() && (pkg.equals(ModeDriver.ROUTINES_PKG) || pkg.equals("com.android.settings"))) return;
-        kick();
+        if (allow.contains(pkg) || pkg.equals(getPackageName())) { hideOverlay(); return; }
+        showOverlay(pkg);
     }
 
-    private void kick() {
-        long now = System.currentTimeMillis();
-        if (now - lastKick < 700) return;
-        lastKick = now;
-        Intent i = new Intent(this, MainActivity.class);
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        i.putExtra("ttLock", true);
+    /* ---------- 재생 중인 소리 멈추기 ---------- */
+    private void pauseMedia() {
         try {
-            startActivity(i);
-        } catch (Exception e) {
-            performGlobalAction(GLOBAL_ACTION_HOME);
+            AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null || !am.isMusicActive()) return;
+            long t = SystemClock.uptimeMillis();
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+            am.dispatchMediaKeyEvent(new KeyEvent(t, t, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+        } catch (Exception ignored) { }
+    }
+
+    /* ---------- 차단 화면 ---------- */
+    private int dp(float v) { return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()); }
+
+    private TextView text(String s, float sp, int color, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(sp); t.setTextColor(color); t.setGravity(Gravity.CENTER);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private Button button(String s, boolean primary, View.OnClickListener l) {
+        Button b = new Button(this);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(16);
+        b.setTextColor(primary ? Color.parseColor("#1D2B3A") : Color.WHITE);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(dp(14));
+        bg.setColor(primary ? Color.WHITE : Color.parseColor("#33FFFFFF"));
+        b.setBackground(bg);
+        b.setPadding(dp(18), dp(10), dp(18), dp(10));
+        b.setOnClickListener(l);
+        return b;
+    }
+
+    private String appLabel(String pkg) {
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception e) { return pkg; }
+    }
+
+    private void showOverlay(String pkg) {
+        boolean newApp = !pkg.equals(blockedPkg);
+        blockedPkg = pkg;
+        if (newApp) pauseMedia();
+        if (overlay == null) {
+            FrameLayout root = new FrameLayout(this);
+            root.setBackgroundColor(Color.parseColor("#F21D2B3A"));
+            root.setClickable(true);   // 아래 앱으로 터치가 안 넘어가게
+
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(dp(24), dp(24), dp(24), dp(24));
+
+            col.addView(text("📵", 52, Color.WHITE, false));
+            col.addView(text("공부 시간이야", 16, Color.parseColor("#C9D3DD"), false));
+            ovLabel = text("", 30, Color.WHITE, true);
+            col.addView(ovLabel);
+            ovTime = text("", 48, Color.WHITE, false);
+            col.addView(ovTime);
+            ovApp = text("", 14, Color.parseColor("#C9D3DD"), false);
+            ovApp.setPadding(0, dp(6), 0, dp(18));
+            col.addView(ovApp);
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER);
+            Button home = button("🏠 홈으로", true, v -> { hideOverlay(); performGlobalAction(GLOBAL_ACTION_HOME); });
+            Button app = button("📚 교시표", false, v -> {
+                hideOverlay();
+                Intent i = new Intent(this, MainActivity.class);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                startActivity(i);
+            });
+            row.addView(home);
+            LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
+            gap.leftMargin = dp(10);
+            row.addView(app, gap);
+            col.addView(row);
+
+            ovLeft = text("", 14, Color.parseColor("#C9D3DD"), false);
+            ovLeft.setPadding(0, dp(26), 0, dp(8));
+            col.addView(ovLeft);
+            ovQuick = new LinearLayout(this);
+            ovQuick.setOrientation(LinearLayout.HORIZONTAL);
+            ovQuick.setGravity(Gravity.CENTER);
+            col.addView(ovQuick);
+
+            root.addView(col, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
+
+            WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                    WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            try { wm.addView(root, lp); overlay = root; lastQuickDraw = -1; }
+            catch (Exception e) {   // 덮기 실패하면 홈으로
+                performGlobalAction(GLOBAL_ACTION_HOME);
+                return;
+            }
         }
+        ovApp.setText("'" + appLabel(pkg) + "'은(는) 공부 시간에 막혀 있어");
+        updateOverlay();
+    }
+
+    private void updateOverlay() {
+        if (overlay == null) return;
+        long end = LockStore.lockedUntil(this);
+        if (end == 0) { hideOverlay(); return; }
+        long left = Math.max(0, end - System.currentTimeMillis());
+        ovTime.setText(String.format("%02d:%02d", left / 60000, (left / 1000) % 60));
+        ovLabel.setText(LockStore.currentLabel(this));
+
+        // 잠깐 해제 버튼 (남은 분이 바뀔 때만 다시 그림)
+        long remMin = LockStore.remainingMs(this) / 60000;
+        if (remMin == lastQuickDraw) return;
+        lastQuickDraw = remMin;
+        ovQuick.removeAllViews();
+        if (LockStore.allowanceMin(this) == 0) {
+            ovLeft.setText("잠깐 해제는 교시표 설정에서 하루 시간을 정해야 쓸 수 있어");
+            return;
+        }
+        if (remMin < 1) { ovLeft.setText("오늘 잠깐 해제 시간을 다 썼어"); return; }
+        ovLeft.setText("잠깐 해제 · 오늘 " + remMin + "분 남음");
+        int[] opts = {5, 10, 15, 30};
+        boolean any = false;
+        for (int m : opts) {
+            if (m > remMin) continue;
+            addQuick(m + "분", m);
+            any = true;
+        }
+        if (!any) addQuick(remMin + "분", (int) remMin);
+    }
+
+    private void addQuick(String label, int minutes) {
+        Button b = button(label, false, v -> {
+            if (LockStore.quickUnlock(this, minutes)) hideOverlay();
+            else { lastQuickDraw = -1; updateOverlay(); }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+        lp.leftMargin = dp(4); lp.rightMargin = dp(4);
+        ovQuick.addView(b, lp);
+    }
+
+    private void hideOverlay() {
+        blockedPkg = null;
+        if (overlay == null) return;
+        try { wm.removeView(overlay); } catch (Exception ignored) { }
+        overlay = null;
     }
 
     @Override public void onInterrupt() { }
@@ -192,7 +286,7 @@ public class StudyLockService extends AccessibilityService {
     @Override
     public void onDestroy() {
         handler.removeCallbacks(watchdog);
-        if (instance == this) instance = null;
+        hideOverlay();
         super.onDestroy();
     }
 

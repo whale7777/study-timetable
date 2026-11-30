@@ -4,6 +4,6 @@
     <string name="title_activity_main">공부 교시표</string>
     <string name="package_name">com.whale7777.timetable</string>
     <string name="custom_url_scheme">com.whale7777.timetable</string>
-    <string name="study_lock_desc">공부 잠금: 교시표의 공부 시간 동안 전화·메시지가 아닌 앱을 열면 교시표 잠금 화면으로 돌려보냄. 설정에서 고른 갤럭시 모드를 켜기 위해 모드 및 루틴 화면의 버튼을 대신 누르고, 잠금 중 알림창이 열리면 닫음. 화면 내용은 저장하거나 어디로도 보내지 않음.</string>
+    <string name="study_lock_desc">공부 잠금: 교시표의 공부 시간 동안 허용하지 않은 앱이 켜지면 그 위에 차단 화면을 덮고 재생 중인 소리를 멈춤. 지금 앞에 열린 앱 이름만 확인하고, 화면 내용은 저장하거나 어디로도 보내지 않음.</string>
     <string name="study_lock_label">공부 잠금</string>
 </resources>

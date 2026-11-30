@@ -112,6 +112,7 @@ const $ = id => document.getElementById(id);
 let view = window.innerWidth < 640 ? "day" : "week";
 let selDay = dow(studyDay());
 let editing = false;
+let scrolledOnce = false;
 
 function curState(){
   const now = Date.now(), today = studyDay();
@@ -164,6 +165,7 @@ function render(){
 
   $("btnAlarm").className = "alarm-btn" + (set.alarm ? " on" : "");
   $("btnAlarm").textContent = set.alarm ? "🔔 알람 켜짐" : "🔕 알람 꺼짐";
+  $("btnAlarm").title = set.alarm ? "알람 끄기" : "알람 켜기";
   $("btnEdit").classList.toggle("on", editing);
   $("editHint").hidden = !editing;
   document.body.classList.toggle("editing", editing);
@@ -208,6 +210,10 @@ function render(){
       <span class="tm">${fmt(x.a)}~${fmt(end)}</span><span class="sb" style="background:${color(x.s)}">${esc(x.s)}</span><span class="ph">${ph}</span>${chk}</div>`;
   }
   $("dayList").innerHTML = dh || `<div class="muted">이날은 교시가 없어</div>`;
+  if(view === "day" && !scrolledOnce){
+    const c = document.querySelector("#dayList .row.cur") || document.querySelector("#dayList .row:not(.past)");
+    if(c){ scrolledOnce = true; setTimeout(() => c.scrollIntoView({block:"center"}), 50); }
+  }
 
   // 이번 주 합계
   const cnt = {}, fin = {}; let total = 0, totalDone = 0;

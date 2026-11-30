@@ -1,14 +1,26 @@
 package com.whale7777.timetable;
 
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.provider.Settings;
+import android.util.Base64;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import java.io.ByteArrayOutputStream;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /** JS ↔ 공부 잠금 서비스 연결 */
 @CapacitorPlugin(name = "StudyLock")
@@ -20,7 +32,14 @@ public class StudyLockPlugin extends Plugin {
         r.put("serviceOn", StudyLockService.isOn(getContext()));
         r.put("enabled", LockStore.enabled(getContext()));
         r.put("lockedUntil", LockStore.lockedUntil(getContext()));
+        r.put("windowEnd", LockStore.windowEnd(getContext()));
+        r.put("quickUntil", LockStore.quickUntil(getContext()));
         r.put("label", LockStore.currentLabel(getContext()));
+        r.put("allowanceMin", LockStore.allowanceMin(getContext()));
+        r.put("remainingMs", LockStore.remainingMs(getContext()));
+        JSArray apps = new JSArray();
+        for (String p : LockStore.allowApps(getContext())) apps.put(p);
+        r.put("allowApps", apps);
         call.resolve(r);
     }
 
@@ -33,8 +52,7 @@ public class StudyLockPlugin extends Plugin {
     /** windows: JSON 문자열 [{s:시작ms, e:끝ms, t:"과목"}] */
     @PluginMethod
     public void setWindows(PluginCall call) {
-        String w = call.getString("windows", "[]");
-        LockStore.setWindows(getContext(), w);
+        LockStore.setWindows(getContext(), call.getString("windows", "[]"));
         call.resolve();
     }
 
@@ -45,40 +63,91 @@ public class StudyLockPlugin extends Plugin {
         call.resolve();
     }
 
-    /** 갤럭시 모드 설정: name(모드 이름), keep(잠금 중 켜두기), offAfter(끝나면 끄기), blockShade(알림창 막기) */
+    /* ---------- 하루 잠깐 해제 ---------- */
     @PluginMethod
-    public void setMode(PluginCall call) {
-        LockStore.prefs(getContext()).edit()
-                .putString("modeName", call.getString("name", ""))
-                .putBoolean("modeKeep", Boolean.TRUE.equals(call.getBoolean("keep", false)))
-                .putBoolean("modeOffAfter", Boolean.TRUE.equals(call.getBoolean("offAfter", true)))
-                .putBoolean("blockShade", Boolean.TRUE.equals(call.getBoolean("blockShade", true)))
-                .apply();
+    public void setAllowance(PluginCall call) {
+        Integer m = call.getInt("minutes", 0);
+        LockStore.setAllowanceMin(getContext(), m == null ? 0 : m);
         call.resolve();
     }
 
     @PluginMethod
-    public void getMode(PluginCall call) {
-        android.content.SharedPreferences p = LockStore.prefs(getContext());
+    public void quickUnlock(PluginCall call) {
+        Integer m = call.getInt("minutes", 0);
+        boolean ok = LockStore.quickUnlock(getContext(), m == null ? 0 : m);
         JSObject r = new JSObject();
-        r.put("name", p.getString("modeName", ""));
-        r.put("keep", p.getBoolean("modeKeep", false));
-        r.put("offAfter", p.getBoolean("modeOffAfter", true));
-        r.put("blockShade", p.getBoolean("blockShade", true));
-        r.put("log", p.getString("log", ""));
-        r.put("hasRoutines", getContext().getPackageManager().getLaunchIntentForPackage(ModeDriver.ROUTINES_PKG) != null);
+        r.put("ok", ok);
+        r.put("remainingMs", LockStore.remainingMs(getContext()));
+        r.put("quickUntil", LockStore.quickUntil(getContext()));
         call.resolve(r);
     }
 
-    /** 지금 모드 켜보기/꺼보기 (접근성 서비스가 켜져 있어야 함) */
     @PluginMethod
-    public void testMode(PluginCall call) {
-        StudyLockService s = StudyLockService.instance;
-        if (s == null) { call.reject("접근성 서비스가 꺼져 있어"); return; }
-        s.testMode(Boolean.TRUE.equals(call.getBoolean("on", true)));
+    public void relock(PluginCall call) {
+        LockStore.relock(getContext());
         call.resolve();
     }
 
+    /* ---------- 잠금 중 쓸 수 있는 앱 ---------- */
+    /** apps: JSON 문자열 ["패키지", ...] */
+    @PluginMethod
+    public void setAllowApps(PluginCall call) {
+        LockStore.setAllowApps(getContext(), call.getString("apps", "[]"));
+        call.resolve();
+    }
+
+    /** 홈 화면에 아이콘이 있는 앱 목록 (이름·패키지·작은 아이콘) */
+    @PluginMethod
+    public void listApps(PluginCall call) {
+        new Thread(() -> {
+            try {
+                PackageManager pm = getContext().getPackageManager();
+                Intent i = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
+                Set<String> seen = new HashSet<>();
+                JSArray out = new JSArray();
+                for (ResolveInfo r : list) {
+                    String pkg = r.activityInfo.packageName;
+                    if (pkg.equals(getContext().getPackageName()) || !seen.add(pkg)) continue;
+                    JSObject o = new JSObject();
+                    o.put("pkg", pkg);
+                    o.put("label", r.loadLabel(pm).toString());
+                    o.put("icon", iconData(r.loadIcon(pm)));
+                    out.put(o);
+                }
+                JSObject res = new JSObject();
+                res.put("apps", out);
+                call.resolve(res);
+            } catch (Exception e) {
+                call.reject("앱 목록을 못 읽었어: " + e.getMessage());
+            }
+        }).start();
+    }
+
+    private static String iconData(Drawable d) {
+        try {
+            int size = 72;
+            Bitmap b = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            Canvas c = new Canvas(b);
+            d.setBounds(0, 0, size, size);
+            d.draw(c);
+            ByteArrayOutputStream os = new ByteArrayOutputStream();
+            b.compress(Bitmap.CompressFormat.PNG, 100, os);
+            return "data:image/png;base64," + Base64.encodeToString(os.toByteArray(), Base64.NO_WRAP);
+        } catch (Exception e) { return ""; }
+    }
+
+    @PluginMethod
+    public void launchApp(PluginCall call) {
+        String pkg = call.getString("pkg", "");
+        Intent i = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+        if (i == null) { call.reject("앱을 못 열었어"); return; }
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(i);
+        call.resolve();
+    }
+
+    /* ---------- 설정 화면 열기 ---------- */
     @PluginMethod
     public void openAccessibility(PluginCall call) {
         Intent i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
@@ -96,7 +165,6 @@ public class StudyLockPlugin extends Plugin {
         call.resolve();
     }
 
-    /** 전화·문자 앱 열기 (잠금 화면 버튼) */
     @PluginMethod
     public void openDialer(PluginCall call) {
         Intent i = new Intent(Intent.ACTION_DIAL);

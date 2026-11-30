@@ -1,11 +1,13 @@
 package com.whale7777.timetable;
 
-import android.content.Intent;
 import android.os.Bundle;
 
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    /** 교시표 화면이 지금 앞에 떠 있는지 (잠금 서비스가 봄) */
+    static volatile boolean visible = false;
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(StudyLockPlugin.class);
@@ -13,18 +15,8 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        // 잠금 서비스가 돌려보냈을 때 화면에 바로 잠금창을 띄우게 알림
-        if (intent != null && intent.getBooleanExtra("ttLock", false) && getBridge() != null) {
-            getBridge().eval("window.ttLockKick && window.ttLockKick()", null);
-        }
-    }
+    public void onResume() { super.onResume(); visible = true; }
 
-    /** 잠금 중에는 뒤로가기로 앱을 못 나가게 */
     @Override
-    public void onBackPressed() {
-        if (LockStore.lockedUntil(this) > 0) return;
-        super.onBackPressed();
-    }
+    public void onPause() { visible = false; super.onPause(); }
 }

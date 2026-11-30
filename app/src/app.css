@@ -1,6 +1,6 @@
 /* 앱 전용 */
 body{padding-top:env(safe-area-inset-top)}
-.tool.acc{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool.acc{max-width:104px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tool.acc.warn{border-color:#e5a03a;background:#fff4e0}
 .now-main{cursor:pointer}
 .focus{position:fixed;inset:0;z-index:50;background:#1d2b3a;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px}
@@ -14,24 +14,44 @@ body{padding-top:env(safe-area-inset-top)}
 .focus-next{font-size:15px;opacity:.7;margin-top:12px}
 
 /* 공부 잠금 */
-.lk-box{display:flex;flex-direction:column;gap:4px}
+.lk-box{display:flex;flex-direction:column;gap:6px}
 .lk-on{font-weight:600;color:#2e6b45}
+.lk-card{background:#f8f7f3;border:1px solid var(--line);border-radius:12px;padding:6px 12px}
+.lk-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;font-size:14px}
+.lk-row select{padding:7px;border-radius:9px;border:1px solid var(--line);font:inherit;background:#fff}
+.lk-row .ghost{margin:0;padding:7px 12px}
+.lk-big{padding:12px;font-size:16px;font-weight:600}
 .lk-steps{padding-left:20px;font-size:14px;line-height:1.7}
 .lock-err{color:#b3261e;font-size:13px;margin-top:6px}
 .code-big{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:22px;letter-spacing:1px;line-height:1.6;background:#f4f3ef;border-radius:10px;padding:12px;margin:12px 0 6px;word-break:break-all;user-select:all}
 .code-in{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;padding:10px;border:1px solid var(--line);border-radius:9px;margin-top:10px}
+.quick-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#e6f4ea;border:1px solid #b7dcc2;color:#1e5b34;border-radius:12px;padding:9px 12px;margin:6px 0 4px;font-size:14px}
+.quick-bar button{border:0;background:#2e8b57;color:#fff;padding:6px 12px;border-radius:8px;cursor:pointer;font-weight:600}
+.ap-search{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:10px 0 6px}
+.ap-list{max-height:52vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.ap-item{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #f0eee8;font-size:15px;cursor:pointer}
+.ap-item:last-child{border-bottom:0}
+.ap-item img,.ap-noicon{width:30px;height:30px;border-radius:8px;flex:none;background:#eee}
+.ap-item input{width:20px;height:20px;flex:none}
+
 dialog.lock-dlg{max-width:none;width:100%;height:100%;max-height:none;margin:0;border-radius:0;background:#1d2b3a;color:#fff}
 dialog.lock-dlg::backdrop{background:#1d2b3a}
-.lock{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:calc(24px + env(safe-area-inset-top)) 20px 24px;text-align:center}
-.lock-ic{font-size:54px}
-.lock-sub{font-size:16px;opacity:.75}
-.lock-subj{font-size:30px;font-weight:700}
-.lock-time{font-size:56px;font-weight:300;font-variant-numeric:tabular-nums}
-.lock-btns{display:flex;gap:10px;margin:10px 0}
-.lock-btns button{background:rgba(255,255,255,.15);color:#fff;border:0;padding:14px 20px;border-radius:14px;font-size:17px;cursor:pointer}
-.lock-code{width:min(92vw,420px);margin-top:18px}
-.lock-code summary{opacity:.7;cursor:pointer;font-size:14px}
+.lock{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:calc(24px + env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));text-align:center}
+.lock-ic{font-size:48px}
+.lock-sub{font-size:15px;opacity:.75}
+.lock-subj{font-size:28px;font-weight:700}
+.lock-time{font-size:60px;font-weight:300;font-variant-numeric:tabular-nums;line-height:1.1}
+.lock-apps{display:grid;grid-template-columns:repeat(4,72px);gap:10px;justify-content:center;margin:16px 0 6px}
+.lock-apps button{background:rgba(255,255,255,.1);color:#fff;border:0;border-radius:14px;padding:10px 4px;font-size:11px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.lock-apps img{width:34px;height:34px;border-radius:9px}
+.la-ic{font-size:26px;line-height:34px}
+.lock-quick{width:min(92vw,420px);background:rgba(255,255,255,.08);border-radius:16px;padding:12px;margin-top:8px}
+.lq-t{font-size:14px;color:#c9d3dd}
+.lq-t b{color:#fff}
+.lq-b{display:flex;gap:6px;justify-content:center;margin-top:10px}
+.lq-b button{flex:1;background:#fff;color:#1d2b3a;border:0;border-radius:11px;padding:10px 0;font-weight:700;cursor:pointer}
+.lock-code{width:min(92vw,420px);margin-top:14px}
+.lock-code summary{opacity:.7;cursor:pointer;font-size:13px}
 .lock-code .muted{color:#c9d3dd;margin:8px 0}
 .lock-code input{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:10px;border-radius:9px;border:0;margin-bottom:8px}
 .lock-code .lock-err{color:#ffb4a8}
-.md-log{font-size:11px;background:#f4f3ef;border-radius:8px;padding:8px;white-space:pre-wrap;max-height:180px;overflow:auto;margin:6px 0 0}
