@@ -72,6 +72,13 @@ public class StudyLockService extends AccessibilityService {
         if (ALWAYS_BLOCK.contains(pkg)) return false;
         return neutral.contains(pkg) || !isLaunchable(pkg);
     }
+    // 완전 봉쇄 중에도 되는 것: 전화·긴급
+    static final Set<String> TOTAL_ALLOW = new HashSet<>(Arrays.asList(
+            "com.samsung.android.dialer", "com.samsung.android.incallui", "com.google.android.dialer", "com.android.dialer",
+            "com.android.incallui", "com.android.phone", "com.android.server.telecom",
+            "com.android.emergency", "com.samsung.android.emergency", "com.google.android.apps.safetyhub"
+    ));
+    private long lastLaunch = 0;
     // 알림창·키보드·시스템 창: 이 창이 떴다고 차단 화면을 걷지도 덮지도 않음
     private Set<String> neutral = new HashSet<>(Arrays.asList("com.android.systemui", "android"));
 
@@ -81,7 +88,7 @@ public class StudyLockService extends AccessibilityService {
     private WindowManager wm;
     private View overlay;
     private TextView ovTime, ovApp, ovLeft, ovLabel, ovPick;
-    private Button ovGo;
+    private Button ovGo, ovHome;
     private LinearLayout ovQuick;
     private String blockedPkg = null;
     private long lastQuickDraw = -1;
@@ -90,6 +97,8 @@ public class StudyLockService extends AccessibilityService {
         @Override public void run() {
             try { checkForeground(null); } catch (Exception ignored) { }
             try { OwnerMode.sync(StudyLockService.this, false); } catch (Exception ignored) { }
+            try { RemotePoll.maybe(StudyLockService.this, 20000); } catch (Exception ignored) { }
+            try { MainActivity.applyLockTask(); } catch (Exception ignored) { }
             handler.postDelayed(this, overlay != null ? 1000 : 2000);
         }
     };
@@ -150,6 +159,21 @@ public class StudyLockService extends AccessibilityService {
             if (root == null || root.getPackageName() == null) { updateOverlay(); return; }
             pkg = root.getPackageName().toString();
             if ((pkg.equals(getPackageName()) && !MainActivity.visible) || isNeutral(pkg)) { updateOverlay(); return; }
+        }
+        if (LockStore.total(this)) {
+            // 완전 봉쇄: 홈 화면도 막고 교시표·전화만. 교시표를 바로 앞으로
+            if (pkg.equals(getPackageName()) || TOTAL_ALLOW.contains(pkg)) { hideOverlay(); return; }
+            long now = System.currentTimeMillis();
+            if (now - lastLaunch > 2500) {
+                lastLaunch = now;
+                try {
+                    Intent i = new Intent(this, MainActivity.class);
+                    i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+                    startActivity(i);
+                } catch (Exception ignored) { }
+            }
+            showOverlay(pkg);
+            return;
         }
         if (!ALWAYS_BLOCK.contains(pkg) && (allow.contains(pkg) || pkg.equals(getPackageName()))) { hideOverlay(); return; }
         showOverlay(pkg);
@@ -233,6 +257,7 @@ public class StudyLockService extends AccessibilityService {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
                 startActivity(i);
             });
+            ovHome = home;
             row.addView(home);
             LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(-2, -2);
             gap.leftMargin = dp(10);
@@ -269,8 +294,19 @@ public class StudyLockService extends AccessibilityService {
         long end = LockStore.lockedUntil(this);
         if (end == 0) { hideOverlay(); return; }
         long left = Math.max(0, end - System.currentTimeMillis());
-        ovTime.setText(String.format("%02d:%02d", left / 60000, (left / 1000) % 60));
+        ovTime.setText(left >= 3600000 ? String.format("%d:%02d:%02d", left / 3600000, (left / 60000) % 60, (left / 1000) % 60)
+                : String.format("%02d:%02d", left / 60000, (left / 1000) % 60));
         ovLabel.setText(LockStore.currentLabel(this));
+        if (ovHome != null) ovHome.setVisibility(LockStore.total(this) ? View.GONE : View.VISIBLE);
+        if (LockStore.remoteLock(this)) {
+            if (lastQuickDraw != -2) {
+                lastQuickDraw = -2;
+                ovQuick.removeAllViews(); ovPick = null; ovGo = null;
+                ovLeft.setText(LockStore.total(this) ? "부모님이 완전 봉쇄를 걸었어. 교시표와 전화만 쓸 수 있어" : "부모님이 잠갔어. 부모님만 풀 수 있어");
+            }
+            return;
+        }
+        if (lastQuickDraw == -2) lastQuickDraw = -1;
 
         // 잠깐 해제 버튼 (남은 분이 바뀔 때만 다시 그림)
         long remMin = LockStore.remainingMs(this) / 60000;

@@ -40,6 +40,9 @@ public class StudyLockPlugin extends Plugin {
         r.put("remainingMs", LockStore.remainingMs(getContext()));
         r.put("owner", OwnerMode.isOwner(getContext()));
         r.put("usedMs", LockStore.usedMs(getContext()));
+        r.put("remoteMode", LockStore.remoteMode(getContext()));
+        r.put("remoteUntil", LockStore.remoteUntil(getContext()));
+        r.put("parents", LockStore.prefs(getContext()).getInt("parents", 0));
         r.put("usedDay", LockStore.usedDay(getContext()));
         JSArray apps = new JSArray();
         for (String p : LockStore.allowApps(getContext())) apps.put(p);
@@ -112,6 +115,27 @@ public class StudyLockPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("minutes", LockStore.quickPick(getContext()));
         call.resolve(r);
+    }
+
+    /** 부모님 연결용: 이 폰 키 (서버엔 해시만) */
+    @PluginMethod
+    public void deviceKey(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("key", LockStore.deviceKey(getContext()));
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void deviceRegistered(PluginCall call) {
+        LockStore.prefs(getContext()).edit().putBoolean("deviceRegistered", true).apply();
+        RemotePoll.maybe(getContext(), 0);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void pollNow(PluginCall call) {
+        RemotePoll.maybe(getContext(), 3000);
+        call.resolve();
     }
 
     @PluginMethod

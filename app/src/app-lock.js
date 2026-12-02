@@ -10,6 +10,7 @@ const SL = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plu
 const TT = window.TT, sb = window.ttSb;
 const $ = id => document.getElementById(id);
 const PC_URL = "https://whale7777.github.io/study-timetable/unlock/";
+const PARENT_URL = "https://whale7777.github.io/study-timetable/parent/";
 const STEPS = [-10, -5, -1, 1, 5, 10];
 // −10 −5 −1 [값] +1 +5 +10 한 줄
 const stepper = (id, val, unit) => `<div class="stepper" id="${id}">${STEPS.slice(0,3).map(d => `<button type="button" data-step="${d}">−${-d}</button>`).join("")}
@@ -38,19 +39,22 @@ document.querySelector("#dlgSet .dlg").insertAdjacentHTML("beforeend", `
 window.ttOnPane = name => { if(name === "lock"){ allowPick = null; drawBox(); } if(name === "main") drawVal(); };
 function drawVal(){ if($("vLock")) $("vLock").textContent = !SL ? "" : st.enabled ? (st.owner ? "켜짐 · 회색" : "켜짐") : "꺼짐"; }
 document.querySelector("main").insertAdjacentHTML("afterbegin", `
+  <div id="lockBar" class="lock-bar" hidden>
+    <div><b id="lbTitle"></b><span id="lbTime" class="mono"></span><small id="lbSub"></small></div>
+    <button type="button" id="lbOpen">풀기</button>
+  </div>
   <div id="quickBar" class="quick-bar" hidden>
     <span>잠깐 해제 중 · <b id="qbLeft" class="mono"></b> 남음</span>
     <button type="button" id="qbRelock">다시 잠그기</button>
   </div>`);
 document.body.insertAdjacentHTML("beforeend", `
-<dialog id="dlgLock" class="lock-dlg">
-  <div class="lock">
-    <div class="lock-sub">공부 시간이야</div>
-    <div class="lock-subj" id="lkSubj"></div>
-    <div class="lock-time" id="lkTime"></div>
-    <div class="lock-hint">허용한 앱은 홈 화면에서 그냥 열려</div>
+<dialog id="dlgLock" class="sheet">
+  <div class="dlg">
+    <div class="sh-head"><h2 id="lkSubj">공부 시간</h2><button type="button" class="txt" id="lkClose">닫기</button></div>
+    <div class="lock-time mono" id="lkTime"></div>
+    <p class="muted">교시표는 잠금 중에도 쓸 수 있어. 다른 앱은 허용한 것만 열려.</p>
     <div class="lock-quick" id="lkQuick"></div>
-    <details class="lock-code">
+    <details class="lock-code" id="lkCodeBox">
       <summary>해제 코드로 이번 교시 풀기</summary>
       <div class="muted lock-help">해제 코드는 다른 기기의 인터넷 브라우저에서만 받을 수 있어 (앱에선 안 돼).<br>${PC_URL.replace("https://","")}</div>
       <input id="lkCode" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="28자 코드">
@@ -184,6 +188,13 @@ async function drawBox(){
         <button type="button" class="primary" id="lkAllowSave" ${allowPick === st.allowanceMin ? "hidden" : ""}>${allowPick}분으로 바꾸기</button></div>
       <label class="li"><span>휴식 시간에도 잠그기</span><input type="checkbox" class="sw" id="lkBrk" ${lockBreak()?"checked":""}></label>
     </div>
+    ${remoteLocked() || st.remoteMode === "unlock" ? `<div class="warn"><span>${st.remoteMode === "total" ? "부모님이 완전 봉쇄 중" : st.remoteMode === "lock" ? "부모님이 잠금 중" : "부모님이 풀어 줌"} · ${new Date(st.remoteUntil).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})}까지</span></div>` : ""}
+    <div class="list-h">부모님 연결</div>
+    <div class="list">
+      <div class="li"><span>연결된 부모님<small>부모님은 코드 없이 잠그기·풀기·설정 바꾸기를 할 수 있어</small></span><em>${st.parents || 0}명</em></div>
+      <button type="button" class="li act" id="lkPair"><span>부모님 연결 코드 만들기<small>부모님 폰에서 ${PARENT_URL.replace("https://","")} 열고 입력</small></span></button>
+      ${st.parents ? `<button type="button" class="li act danger" id="lkUnpair"><span>연결 모두 끊기<small>해제 코드 필요</small></span></button>` : ""}
+    </div>
     <div class="list-h">아이콘 회색 잠금</div>
     <div class="list">
       ${st.owner ? `<div class="li"><span>켜짐<small>잠금 시간엔 막힌 앱 아이콘이 회색이 되고 안 열려. 잠금을 켜 둔 동안 교시표 앱은 못 지워</small></span></div>
@@ -213,6 +224,11 @@ async function drawBox(){
   };
   if($("lkOff")) $("lkOff").onclick = () => askCode("공부 잠금 끄기", true, async () => { await SL.setEnabled({enabled:false}); $("dlgSet").close(); TT.toast("공부 잠금 껐어"); refresh(); });
   if($("lkOn")) $("lkOn").onclick = turnOn;
+  $("lkPair").onclick = makePair;
+  if($("lkUnpair")) $("lkUnpair").onclick = () => askCode("부모님 연결 끊기", false, async () => {
+    const {error} = await sb.rpc("tt_child_unlink"); if(error){ TT.toast("실패: " + error.message); return; }
+    await SL.pollNow(); TT.toast("부모님 연결을 모두 끊었어"); setTimeout(drawBox, 1500);
+  });
   if($("lkPendYes")) $("lkPendYes").onclick = () => askCode("다른 기기 설정 적용", false, async () => { await applyPending(); TT.toast("적용했어"); drawBox(); });
   if($("lkPendNo")) $("lkPendNo").onclick = () => { setPending(null); changed(); drawBox(); };
   if($("lkOwnerHow")) $("lkOwnerHow").onclick = ownerHow;
@@ -305,6 +321,29 @@ document.addEventListener("visibilitychange", async () => {
   }
 });
 
+/* ---------- 부모님 연결 ---------- */
+async function registerDevice(){
+  if(!SL || !window.ttUser()) return;
+  try{
+    const {key} = await SL.deviceKey();
+    const {error} = await sb.rpc("tt_device_register", {p_device_key: key});
+    if(!error) await SL.deviceRegistered();
+  }catch{}
+}
+window.ttOnLogin.push(registerDevice);
+async function makePair(){
+  await registerDevice();
+  const {data, error} = await sb.rpc("tt_pair_create");
+  if(error){ TT.toast("코드 만들기 실패: " + error.message); return; }
+  cdShow("부모님 연결 코드", "부모님 폰에서 아래 주소를 열고 이 코드를 넣으면 연결돼. 10분 동안만 돼.",
+    `<div class="code-big" style="text-align:center;letter-spacing:4px">${esc(data.slice(0,4))} ${esc(data.slice(4))}</div>
+     <p class="muted">${PARENT_URL.replace("https://","")}</p>
+     <p class="muted">연결되면 부모님이 해제 코드 없이 이 폰을 잠그고 풀 수 있어. 끊으려면 해제 코드가 필요해.</p>`,
+    [["주소 복사", () => { navigator.clipboard && navigator.clipboard.writeText(PARENT_URL); TT.toast("복사했어"); }, "ghost"]]);
+  // 연결되면 숫자 갱신
+  const t = setInterval(async () => { if(!$("dlgCode").open){ clearInterval(t); return; } await SL.pollNow(); }, 5000);
+}
+
 /* ---------- 기기 소유자 설정 안내 ---------- */
 const OWNER_CMD = "adb shell dpm set-device-owner com.whale7777.timetable/.AdminReceiver";
 function ownerHow(){
@@ -355,18 +394,22 @@ function cdShow(title, info, body, btns){
 
 /* ---------- 잠금 화면 (교시표 앱 안) ---------- */
 let lastQuickMin = -1, quickPick = +(localStorage.getItem("tt.quickPick") || 5);
-async function showLock(){
-  const d = $("dlgLock");
-  document.querySelectorAll("dialog[open]").forEach(x => { if(x !== d) x.close(); });
-  if(!d.open){
-    d.showModal(); $("lkErr").textContent = ""; lastQuickMin = -1;
-    try{ SL.statusBar({light:false}); quickPick = (await SL.quickPick({})).minutes || quickPick; }catch{}
-  }
-  $("lkSubj").textContent = st.label || "";
+// 잠금 중이면 교시표 위에 띠만 (교시표는 그대로 쓸 수 있음). 풀기는 띠의 버튼 → 시트
+const remoteLocked = () => st.remoteMode === "lock" || st.remoteMode === "total";
+function showLock(){
   const left = Math.max(0, st.lockedUntil - Date.now());
   const h = Math.floor(left/3600000), m = Math.floor(left/60000)%60, s = Math.floor(left/1000)%60;
-  $("lkTime").textContent = `${h ? h + ":" : ""}${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
-
+  const tm = `${h ? h + ":" : ""}${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
+  $("lockBar").hidden = false;
+  $("lockBar").classList.toggle("remote", remoteLocked());
+  $("lbTitle").textContent = st.label || "공부 시간";
+  $("lbTime").textContent = tm;
+  $("lbSub").textContent = st.remoteMode === "total" ? "부모님 완전 봉쇄 · 교시표와 전화만 돼" : remoteLocked() ? "부모님 잠금 · 부모님만 풀 수 있어" : "다른 앱은 허용한 것만 열려";
+  $("lbOpen").hidden = remoteLocked();
+  if(!$("dlgLock").open) return;
+  if(remoteLocked()){ $("dlgLock").close(); return; }
+  $("lkSubj").textContent = st.label || "공부 시간";
+  $("lkTime").textContent = tm;
   // 잠깐 해제
   const remMin = Math.floor(st.remainingMs/60000);
   if(remMin !== lastQuickMin || st.allowanceMin === 0){
@@ -381,8 +424,13 @@ async function showLock(){
     }
   }
 }
-function hideLock(){ if($("dlgLock").open){ $("dlgLock").close(); try{ SL.statusBar({light:true}); }catch{} } }
-$("dlgLock").addEventListener("cancel", e => e.preventDefault());       // 뒤로가기로 못 닫게
+function hideLock(){ $("lockBar").hidden = true; if($("dlgLock").open) $("dlgLock").close(); }
+$("lbOpen").onclick = async () => {
+  $("lkErr").textContent = ""; lastQuickMin = -1;
+  try{ quickPick = (await SL.quickPick({})).minutes || quickPick; }catch{}
+  $("dlgLock").showModal(); showLock();
+};
+$("lkClose").onclick = () => $("dlgLock").close();
 $("lkQuick").addEventListener("click", async e => {
   const st_ = e.target.closest("[data-step]");
   if(st_){

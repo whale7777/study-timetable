@@ -68,3 +68,24 @@ dialog.lock-dlg::backdrop{background:#151515}
 .li.col .primary{align-self:stretch}
 /* 상태 표시줄 뒤로 내용이 비치지 않게 */
 body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:20}
+
+/* 잠금 중 띠 (교시표는 그대로 씀) */
+.lock-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#151515;color:#fff;border-radius:6px;padding:10px 10px 10px 14px;margin:12px 0 0}
+.lock-bar b{font-weight:600;margin-right:8px}
+.lock-bar .mono{font-size:15px}
+.lock-bar small{display:block;font-size:12px;color:rgba(255,255,255,.6);margin-top:1px}
+.lock-bar button{border:0;background:#fff;color:#151515;border-radius:4px;padding:7px 14px;font-weight:600;font-size:14px;flex:none}
+.lock-bar.remote{background:var(--red)}
+#dlgLock .lock-time{font-size:44px;text-align:center;margin:6px 0 4px}
+#dlgLock .lock-quick{border-top:1px solid var(--line);padding-top:12px;margin-top:10px;width:auto}
+#dlgLock .lq-t{color:var(--sub)}
+#dlgLock .lq-t b{color:var(--ink)}
+#dlgLock .lock-quick .stepper button{border-color:var(--line);color:var(--ink)}
+#dlgLock .lock-quick .stepper{color:var(--ink)}
+#dlgLock .lq-go{background:var(--ink);color:#fff}
+#dlgLock .lock-code{width:auto;margin:16px 0 0}
+#dlgLock .lock-code summary{color:var(--sub);text-align:left}
+#dlgLock .lock-code .muted{color:var(--sub)}
+#dlgLock .lock-code input{border:1px solid var(--line)}
+#dlgLock .lock-code .primary{background:var(--ink);color:#fff}
+#dlgLock .lock-code .lock-err{color:#c4321a}

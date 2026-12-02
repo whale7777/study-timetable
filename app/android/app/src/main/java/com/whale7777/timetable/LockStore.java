@@ -47,8 +47,38 @@ final class LockStore {
         return 0;
     }
 
+    /* ---------- 부모님 원격 조종 ---------- */
+    static String deviceKey(Context c) {
+        String k = prefs(c).getString("deviceKey", null);
+        if (k == null) {
+            byte[] b = new byte[24];
+            new java.security.SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder();
+            for (byte x : b) sb.append(String.format("%02x", x));
+            k = sb.toString();
+            prefs(c).edit().putString("deviceKey", k).apply();
+        }
+        return k;
+    }
+    static void setRemote(Context c, String mode, long until) {
+        prefs(c).edit().putString("remoteMode", mode).putLong("remoteUntil", until).apply();
+    }
+    /** 지금 걸려 있는 부모님 명령: none | lock | total | unlock */
+    static String remoteMode(Context c) {
+        SharedPreferences p = prefs(c);
+        if (p.getLong("remoteUntil", 0) <= System.currentTimeMillis()) return "none";
+        return p.getString("remoteMode", "none");
+    }
+    static long remoteUntil(Context c) { return prefs(c).getLong("remoteUntil", 0); }
+    static boolean remoteLock(Context c) { String m = remoteMode(c); return m.equals("lock") || m.equals("total"); }
+    static boolean total(Context c) { return remoteMode(c).equals("total"); }
+
     /** 지금 실제로 막아야 하면 잠금이 끝나는 시각(ms), 아니면 0 */
     static long lockedUntil(Context c) {
+        // 부모님 명령이 시간표보다 먼저 (잠깐 해제·해제 코드로도 못 풂)
+        String rm = remoteMode(c);
+        if (rm.equals("lock") || rm.equals("total")) return remoteUntil(c);
+        if (rm.equals("unlock")) return 0;
         long end = windowEnd(c);
         if (end == 0) return 0;
         long now = System.currentTimeMillis();
@@ -60,6 +90,8 @@ final class LockStore {
 
     /** 지금 잠금 중인 교시 이름 */
     static String currentLabel(Context c) {
+        if (total(c)) return "완전 봉쇄";
+        if (remoteLock(c)) return "부모님 잠금";
         long now = System.currentTimeMillis();
         try {
             JSONArray arr = new JSONArray(prefs(c).getString("windows", "[]"));
@@ -124,6 +156,7 @@ final class LockStore {
 
     /** 잠깐 해제: 남은 시간 안에서만. 성공하면 true */
     static synchronized boolean quickUnlock(Context c, int minutes) {
+        if (remoteLock(c)) return false;
         long want = minutes * 60_000L;
         if (minutes <= 0 || want > remainingMs(c)) return false;
         SharedPreferences p = prefs(c);
