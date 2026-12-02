@@ -47,18 +47,24 @@ dialog.lock-dlg::backdrop{background:#151515}
 .lock-sub{font-size:14px;color:rgba(255,255,255,.6)}
 .lock-subj{font-size:26px;font-weight:600}
 .lock-time{font-family:var(--mono);font-size:56px;font-variant-numeric:tabular-nums;line-height:1.1;margin-top:4px}
-.lock-apps{display:grid;grid-template-columns:repeat(4,72px);gap:8px;justify-content:center;margin:22px 0 8px}
-.lock-apps button{background:none;color:#fff;border:1px solid rgba(255,255,255,.18);border-radius:8px;padding:10px 4px;font-size:11px;display:flex;flex-direction:column;align-items:center;gap:6px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.lock-apps img{width:30px;height:30px;border-radius:7px}
-.la-ic{width:30px;height:30px;line-height:30px;border-radius:7px;background:rgba(255,255,255,.14);font-size:14px;font-weight:600}
+.lock-hint{font-size:13px;color:rgba(255,255,255,.45);margin-top:14px}
 .lock-quick{width:min(92vw,400px);border-top:1px solid rgba(255,255,255,.15);padding-top:14px;margin-top:10px}
 .lq-t{font-size:14px;color:rgba(255,255,255,.7)}
 .lq-t b{color:#fff}
-.lq-b{display:flex;gap:6px;justify-content:center;margin-top:10px}
-.lq-b button{flex:1;background:#fff;color:#151515;border:0;border-radius:6px;padding:10px 0;font-weight:600}
+.lock-quick .stepper{margin-top:12px;color:#fff}
+.lock-quick .stepper button{border-color:rgba(255,255,255,.25);color:#fff;background:none}
+.lq-go{display:block;width:100%;margin-top:10px;background:#fff;color:#151515;border:0;border-radius:6px;padding:11px 0;font-weight:600;font-size:15px}
 .lock-code{width:min(92vw,400px);margin-top:16px;text-align:left}
 .lock-code summary{color:rgba(255,255,255,.6);cursor:pointer;font-size:13px;text-align:center}
 .lock-code .muted{color:rgba(255,255,255,.6);margin:8px 0}
 .lock-code input{width:100%;font-family:var(--mono);font-size:16px;padding:10px;border-radius:6px;border:0;margin-bottom:8px}
 .lock-code .primary{background:#fff;color:#151515;width:100%}
 .lock-code .lock-err{color:#ff9d88}
+
+/* −10 −5 −1 [값] +1 +5 +10 */
+.stepper{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.stepper button{flex:1;min-width:0;height:38px;border:1px solid var(--line);background:var(--bg);border-radius:6px;font-family:var(--mono);font-size:13px;padding:0}
+.stepper b{flex:1.4;text-align:center;font-size:17px;font-weight:500}
+.li.col .primary{align-self:stretch}
+/* 상태 표시줄 뒤로 내용이 비치지 않게 */
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:20}

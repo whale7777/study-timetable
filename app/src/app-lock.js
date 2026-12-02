@@ -10,7 +10,10 @@ const SL = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plu
 const TT = window.TT, sb = window.ttSb;
 const $ = id => document.getElementById(id);
 const PC_URL = "https://whale7777.github.io/study-timetable/unlock.html";
-const ALLOW_OPTS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120];
+const STEPS = [-10, -5, -1, 1, 5, 10];
+// −10 −5 −1 [값] +1 +5 +10 한 줄
+const stepper = (id, val, unit) => `<div class="stepper" id="${id}">${STEPS.slice(0,3).map(d => `<button type="button" data-step="${d}">−${-d}</button>`).join("")}
+  <b class="mono" data-val>${val}${unit}</b>${STEPS.slice(3).map(d => `<button type="button" data-step="${d}">+${d}</button>`).join("")}</div>`;
 
 let device = localStorage.getItem("tt.device");
 if(!device){
@@ -32,7 +35,7 @@ document.querySelector("#dlgSet .dlg").insertAdjacentHTML("beforeend", `
     <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>공부 잠금</h2></div>
     <div id="lkBox"></div>
   </section>`);
-window.ttOnPane = name => { if(name === "lock") drawBox(); if(name === "main") drawVal(); };
+window.ttOnPane = name => { if(name === "lock"){ allowPick = null; drawBox(); } if(name === "main") drawVal(); };
 function drawVal(){ if($("vLock")) $("vLock").textContent = !SL ? "" : st.enabled ? "켜짐" : "꺼짐"; }
 document.querySelector("main").insertAdjacentHTML("afterbegin", `
   <div id="quickBar" class="quick-bar" hidden>
@@ -45,7 +48,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="lock-sub">공부 시간이야</div>
     <div class="lock-subj" id="lkSubj"></div>
     <div class="lock-time" id="lkTime"></div>
-    <div class="lock-apps" id="lkAppGrid"></div>
+    <div class="lock-hint">허용한 앱은 홈 화면에서 그냥 열려</div>
     <div class="lock-quick" id="lkQuick"></div>
     <details class="lock-code">
       <summary>해제 코드로 이번 교시 풀기</summary>
@@ -118,14 +121,16 @@ async function drawBox(){
   drawVal();
   const remMin = Math.floor(st.remainingMs/60000);
   const nApps = (st.allowApps || []).length;
+  if(allowPick === null) allowPick = st.allowanceMin;
   box.innerHTML = `
     <p class="muted">${st.enabled ? "켜져 있어. 공부 교시엔 허용한 앱만 열려. 앱을 더 허용하거나 해제 시간을 늘리려면 해제 코드가 필요해 (줄이는 건 그냥 돼)."
       : "공부 교시에 허용하지 않은 앱을 켜면 차단 화면이 덮이고 소리가 멈춰. 끄려면 다른 기기에서 받은 해제 코드가 필요해."}</p>
     ${st.enabled && !st.serviceOn ? `<div class="warn"><span>접근성 권한이 꺼져 있어서 지금은 안 막혀</span><button type="button" class="txt" id="lkFix">설정 열기</button></div>` : ""}
     <div class="list">
       <button type="button" class="li nav" id="lkApps"><span>잠금 중 쓸 수 있는 앱<small>홈·전화·메시지는 원래 돼</small></span><em>${nApps ? nApps + "개" : "없음"}</em></button>
-      <label class="li"><span>하루 잠깐 해제 시간${st.allowanceMin ? `<small>오늘 ${remMin}분 남음 · 새벽 3시에 다시 채워져</small>` : ""}</span>
-        <select id="lkAllow" class="sel">${ALLOW_OPTS.map(m => `<option value="${m}" ${m===st.allowanceMin?"selected":""}>${m ? m + "분" : "안 씀"}</option>`).join("")}</select></label>
+      <div class="li col"><span>하루 잠깐 해제 시간<small>${st.allowanceMin ? `오늘 ${remMin}분 남음 · 새벽 3시에 다시 채워져` : "0분이면 잠깐 해제를 안 써"}</small></span>
+        ${stepper("lkAllowStep", allowPick, "분")}
+        <button type="button" class="primary" id="lkAllowSave" ${allowPick === st.allowanceMin ? "hidden" : ""}>${allowPick}분으로 바꾸기</button></div>
       <label class="li"><span>휴식 시간에도 잠그기</span><input type="checkbox" class="sw" id="lkBrk" ${lockBreak()?"checked":""}></label>
     </div>
     <div class="list">
@@ -135,7 +140,14 @@ async function drawBox(){
     </div>`;
   if($("lkFix")) $("lkFix").onclick = () => SL.openAccessibility();
   $("lkApps").onclick = openApps;
-  $("lkAllow").onchange = e => changeAllowance(+e.target.value);
+  $("lkAllowStep").onclick = e => {
+    const b = e.target.closest("[data-step]"); if(!b) return;
+    allowPick = Math.max(0, Math.min(600, allowPick + +b.dataset.step));
+    $("lkAllowStep").querySelector("[data-val]").textContent = allowPick + "분";
+    $("lkAllowSave").hidden = allowPick === st.allowanceMin;
+    $("lkAllowSave").textContent = `${allowPick}분으로 바꾸기`;
+  };
+  $("lkAllowSave").onclick = () => changeAllowance(allowPick);
   $("lkBrk").onchange = e => {
     if(st.enabled && !e.target.checked){ e.target.checked = true; askCode("휴식 잠금 빼기", false, () => { localStorage.setItem("tt.lockBreak","0"); pushWindows(); drawBox(); }); return; }
     localStorage.setItem("tt.lockBreak", e.target.checked ? "1" : "0"); pushWindows();
@@ -148,9 +160,10 @@ $("btnSet").addEventListener("click", () => { refresh().then(drawVal); });
 window.ttOnLogin.push(() => refresh());
 
 /* ---------- 하루 잠깐 해제 시간 ---------- */
+let allowPick = null;           // 설정에서 고르는 중인 하루 해제 시간
 async function changeAllowance(min){
-  const apply = async () => { await SL.setAllowance({minutes:min}); TT.toast(min ? `하루 ${min}분으로 정했어` : "잠깐 해제 안 씀"); drawBox(); };
-  if(st.enabled && min > st.allowanceMin){ drawBox(); askCode("해제 시간 늘리기", false, apply); return; }
+  const apply = async () => { await SL.setAllowance({minutes:min}); allowPick = null; TT.toast(min ? `하루 ${min}분으로 정했어` : "잠깐 해제 안 씀"); drawBox(); };
+  if(st.enabled && min > st.allowanceMin){ askCode("해제 시간 늘리기", false, apply); return; }
   apply();
 }
 
@@ -276,27 +289,19 @@ function cdShow(title, info, body, btns){
 }
 
 /* ---------- 잠금 화면 (교시표 앱 안) ---------- */
-let lastAppsKey = "", lastQuickMin = -1;
+let lastQuickMin = -1, quickPick = +(localStorage.getItem("tt.quickPick") || 5);
 async function showLock(){
   const d = $("dlgLock");
   document.querySelectorAll("dialog[open]").forEach(x => { if(x !== d) x.close(); });
-  if(!d.open){ d.showModal(); $("lkErr").textContent = ""; lastAppsKey = ""; lastQuickMin = -1; }
+  if(!d.open){
+    d.showModal(); $("lkErr").textContent = ""; lastQuickMin = -1;
+    try{ SL.statusBar({light:false}); quickPick = (await SL.quickPick({})).minutes || quickPick; }catch{}
+  }
   $("lkSubj").textContent = st.label || "";
   const left = Math.max(0, st.lockedUntil - Date.now());
   const h = Math.floor(left/3600000), m = Math.floor(left/60000)%60, s = Math.floor(left/1000)%60;
   $("lkTime").textContent = `${h ? h + ":" : ""}${String(m).padStart(2,"0")}:${String(s).padStart(2,"0")}`;
 
-  // 쓸 수 있는 앱 바로가기
-  const key = (st.allowApps || []).join(",");
-  if(key !== lastAppsKey){
-    lastAppsKey = key;
-    if(key && !appCache){ try{ appCache = (await SL.listApps()).apps; }catch{} }
-    const extra = (st.allowApps || []).map(p => (appCache || []).find(a => a.pkg === p) || {pkg:p, label:p.split(".").pop(), icon:""});
-    const I = p => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
-    $("lkAppGrid").innerHTML = `<button type="button" data-act="dial">${I('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>')}전화</button>
-      <button type="button" data-act="sms">${I('<path d="M4 5h16v11H9l-5 4z"/>')}메시지</button>` +
-      extra.map(a => `<button type="button" data-pkg="${esc(a.pkg)}">${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="la-ic">${esc(a.label.slice(0,1))}</span>`}${esc(a.label)}</button>`).join("");
-  }
   // 잠깐 해제
   const remMin = Math.floor(st.remainingMs/60000);
   if(remMin !== lastQuickMin || st.allowanceMin === 0){
@@ -304,25 +309,28 @@ async function showLock(){
     if(!st.allowanceMin) $("lkQuick").innerHTML = `<div class="lq-t">잠깐 해제는 하루 시간을 정해야 쓸 수 있어</div>`;
     else if(remMin < 1) $("lkQuick").innerHTML = `<div class="lq-t">오늘 잠깐 해제 시간을 다 썼어</div>`;
     else{
-      const opts = [5,10,15,30].filter(x => x <= remMin);
-      if(!opts.length) opts.push(remMin);
-      $("lkQuick").innerHTML = `<div class="lq-t">잠깐 해제 · 오늘 <b>${remMin}분</b> 남음 (총 ${st.allowanceMin}분)</div>
-        <div class="lq-b">${opts.map(x => `<button type="button" data-min="${x}">${x}분</button>`).join("")}</div>`;
+      quickPick = Math.max(1, Math.min(remMin, quickPick));
+      $("lkQuick").innerHTML = `<div class="lq-t">잠깐 해제 · 오늘 <b>${remMin}분</b> 남음</div>
+        ${stepper("lqStep", quickPick, "분")}
+        <button type="button" class="lq-go" id="lqGo">${quickPick}분 풀기</button>`;
     }
   }
 }
-function hideLock(){ if($("dlgLock").open) $("dlgLock").close(); }
+function hideLock(){ if($("dlgLock").open){ $("dlgLock").close(); try{ SL.statusBar({light:true}); }catch{} } }
 $("dlgLock").addEventListener("cancel", e => e.preventDefault());       // 뒤로가기로 못 닫게
-$("lkAppGrid").addEventListener("click", e => {
-  const b = e.target.closest("button"); if(!b) return;
-  if(b.dataset.act === "dial") SL.openDialer();
-  else if(b.dataset.act === "sms") SL.openMessages();
-  else if(b.dataset.pkg) SL.launchApp({pkg: b.dataset.pkg}).catch(err => TT.toast(err.message));
-});
 $("lkQuick").addEventListener("click", async e => {
-  const b = e.target.closest("button[data-min]"); if(!b) return;
-  const r = await SL.quickUnlock({minutes: +b.dataset.min});
-  if(r.ok){ TT.toast(`${b.dataset.min}분 동안 풀었어. 오늘 ${Math.floor(r.remainingMs/60000)}분 남음`); refresh(); }
+  const st_ = e.target.closest("[data-step]");
+  if(st_){
+    const max = Math.max(1, Math.floor(st.remainingMs/60000));
+    quickPick = Math.max(1, Math.min(max, quickPick + +st_.dataset.step));
+    localStorage.setItem("tt.quickPick", quickPick); SL.quickPick({minutes: quickPick}).catch(()=>{});
+    $("lqStep").querySelector("[data-val]").textContent = quickPick + "분";
+    $("lqGo").textContent = `${quickPick}분 풀기`;
+    return;
+  }
+  if(!e.target.closest("#lqGo")) return;
+  const r = await SL.quickUnlock({minutes: quickPick});
+  if(r.ok){ TT.toast(`${quickPick}분 동안 풀었어. 오늘 ${Math.floor(r.remainingMs/60000)}분 남음`); refresh(); }
   else{ TT.toast("남은 시간이 모자라"); lastQuickMin = -1; refresh(); }
 });
 $("qbRelock").onclick = async () => { await SL.relock(); TT.toast("다시 잠갔어. 안 쓴 시간은 돌려놨어"); refresh(); };

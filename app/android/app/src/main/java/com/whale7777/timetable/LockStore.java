@@ -110,6 +110,10 @@ final class LockStore {
         return q > System.currentTimeMillis() ? q : 0;
     }
 
+    /** 잠깐 해제할 시간(분) — 마지막으로 고른 값 */
+    static int quickPick(Context c) { return prefs(c).getInt("quickPick", 5); }
+    static void setQuickPick(Context c, int m) { prefs(c).edit().putInt("quickPick", Math.max(1, Math.min(600, m))).apply(); }
+
     /** 잠깐 해제: 남은 시간 안에서만. 성공하면 true */
     static synchronized boolean quickUnlock(Context c, int minutes) {
         long want = minutes * 60_000L;

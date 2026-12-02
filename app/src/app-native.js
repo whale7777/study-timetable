@@ -185,11 +185,13 @@ function drawFocus(){
 }
 document.querySelector(".now-main").addEventListener("click", async () => {
   $("focus").hidden = false; drawFocus();
+  try{ window.Capacitor.Plugins.StudyLock.statusBar({light:false}); }catch{}
   focusTimer = setInterval(drawFocus, 500);
   try{ wake = await navigator.wakeLock.request("screen"); }catch{}
 });
 $("focusX").onclick = () => {
   $("focus").hidden = true; clearInterval(focusTimer);
+  try{ window.Capacitor.Plugins.StudyLock.statusBar({light:true}); }catch{}
   try{ wake && wake.release(); }catch{} wake = null;
 };
 document.querySelector(".now-main").title = "누르면 집중 화면";

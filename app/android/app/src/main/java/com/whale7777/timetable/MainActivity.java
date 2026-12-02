@@ -12,6 +12,10 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(StudyLockPlugin.class);
         super.onCreate(savedInstanceState);
+        // 흰 화면이라 상태 표시줄 아이콘을 어둡게
+        try {
+            androidx.core.view.WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(true);
+        } catch (Exception ignored) { }
     }
 
     @Override
