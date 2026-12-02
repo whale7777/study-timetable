@@ -14,34 +14,36 @@ const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
 let user = null, uname = "";
 
 /* ---------- 화면 붙이기 ---------- */
-document.querySelector(".tools").insertAdjacentHTML("afterbegin",
-  `<button id="btnAcc" class="tool acc">☁️ 로그인</button>`);
+$("setMain").insertAdjacentHTML("afterbegin",
+  `<button type="button" class="li nav" id="btnAcc"><span>PyNest 계정</span><em id="accVal">로그인</em></button>`);
 document.body.insertAdjacentHTML("beforeend", `
-<dialog id="dlgAcc">
+<dialog id="dlgAcc" class="sheet">
   <form method="dialog" class="dlg" id="accForm">
-    <h2>PyNest 계정</h2>
+    <div class="sh-head"><h2>PyNest 계정</h2><button value="cancel" class="txt">닫기</button></div>
     <div id="accOut">
-      <div class="muted">로그인하면 설정·시간표·완료 기록이 계정에 저장돼서 어느 폰에서든 똑같아져.</div>
-      <label class="row-in" style="margin-top:12px">ID <input id="accId" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-      <label class="row-in" style="margin-top:8px">비밀번호 <input id="accPw" type="password" autocomplete="current-password"></label>
-      <div class="muted" id="accErr" style="color:#b3261e;margin-top:8px"></div>
-      <div class="dlg-btns"><span class="sp"></span><button value="cancel" class="ghost">닫기</button><button type="button" class="primary" id="accLogin">로그인</button></div>
+      <p class="muted">로그인하면 시간표·목표·완료 기록이 계정에 저장돼서 어느 폰에서든 똑같아져.</p>
+      <input id="accId" class="field" placeholder="ID" autocomplete="username" autocapitalize="none" spellcheck="false">
+      <input id="accPw" class="field" type="password" placeholder="비밀번호" autocomplete="current-password">
+      <div class="lock-err" id="accErr"></div>
+      <div class="dlg-btns"><span class="sp"></span><button type="button" class="primary" id="accLogin">로그인</button></div>
     </div>
     <div id="accIn" hidden>
-      <div><b id="accName"></b> 으로 로그인됨</div>
-      <div class="muted" id="accSync" style="margin-top:6px"></div>
-      <div class="dlg-btns">
-        <button type="button" class="ghost" id="accNow">지금 동기화</button>
-        <button type="button" class="ghost danger" id="accLogout">로그아웃</button>
-        <span class="sp"></span><button value="close" class="primary">닫기</button>
+      <div class="list">
+        <div class="li"><span>로그인한 계정</span><em id="accName"></em></div>
+        <div class="li"><span>동기화</span><em id="accSync"></em></div>
+      </div>
+      <div class="list">
+        <button type="button" class="li act" id="accNow">지금 동기화</button>
+        <button type="button" class="li act danger" id="accLogout">로그아웃</button>
       </div>
     </div>
   </form>
 </dialog>
 <div id="focus" class="focus" hidden>
-  <button class="focus-x" id="focusX" aria-label="닫기">✕</button>
+  <button class="focus-x" id="focusX">닫기</button>
   <div class="focus-sub" id="fSub"></div>
   <div class="focus-subj" id="fSubj"></div>
+  <div class="focus-goal" id="fGoal"></div>
   <div class="focus-time" id="fTime"></div>
   <div class="focus-bar"><i id="fBar"></i></div>
   <div class="focus-next" id="fNext"></div>
@@ -49,7 +51,7 @@ document.body.insertAdjacentHTML("beforeend", `
 
 // 설정 창에 '정확한 알람' 항목 추가
 $("stTest").insertAdjacentHTML("afterend",
-  `<button type="button" id="stExact" class="ghost">⏰ 정확한 시간에 울리게 허용 (안드로이드 설정)</button>`);
+  `<button type="button" id="stExact" class="li act"><span>정확한 시간에 울리게 허용<small>안드로이드 설정이 열려</small></span></button>`);
 $("stExact").onclick = async () => {
   const LN = window.Capacitor && window.Capacitor.Plugins.LocalNotifications;
   if(!LN) return;
@@ -69,7 +71,7 @@ let pushTimer = null, lastSync = 0, syncMsg = "";
 function setStatus(msg){
   syncMsg = msg;
   const b = $("btnAcc");
-  b.textContent = user ? `☁️ ${uname}` : "☁️ 로그인";
+  $("accVal").textContent = user ? uname : "로그인";
   b.title = msg;
   b.classList.toggle("warn", !!user && /실패|오프라인/.test(msg));
   if($("accSync")) $("accSync").textContent = msg;
@@ -169,10 +171,13 @@ function drawFocus(){
     const left = Math.max(0, cur.end - now);
     $("fSub").textContent = cur.t === "study" ? "공부 중" : "휴식";
     $("fSubj").textContent = cur.slot.s;
+    const g = TT.goalOf(TT.dateKey(cur.slot.day)+"|"+cur.slot.r);
+    $("fGoal").textContent = g ? g.t : "";
     $("fTime").textContent = `${String(Math.floor(left/60000)).padStart(2,"0")}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`;
     $("fBar").style.width = (100*(now-cur.ms)/(cur.end-cur.ms)).toFixed(1)+"%";
     $("focus").classList.toggle("brk", cur.t !== "study");
   }else{
+    $("fGoal").textContent = "";
     $("fSub").textContent = "지금은 교시가 없어"; $("fSubj").textContent = "자유 시간"; $("fTime").textContent = "--:--"; $("fBar").style.width = "0";
     $("focus").classList.remove("brk");
   }
@@ -188,7 +193,7 @@ $("focusX").onclick = () => {
   try{ wake && wake.release(); }catch{} wake = null;
 };
 document.querySelector(".now-main").title = "누르면 집중 화면";
-document.querySelector(".now-main .label").textContent = "지금 (누르면 집중 화면)";
+document.querySelector(".now-main .label").textContent = "지금 · 눌러서 집중 화면";
 
 setStatus("로그인하면 다른 폰과 설정이 같아져");
 window.ttSb = sb;

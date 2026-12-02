@@ -25,18 +25,23 @@ const mmss = ms => { ms = Math.max(0, ms); const m = Math.floor(ms/60000), s = M
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 /* ---------- 화면 붙이기 ---------- */
-$("stClearOnce").previousElementSibling.insertAdjacentHTML("beforebegin", `
-  <h3>📵 공부 잠금</h3>
-  <div id="lkBox" class="lk-box"></div>`);
+document.querySelector('#setMain [data-go="data"]').insertAdjacentHTML("beforebegin",
+  `<button type="button" class="li" data-go="lock"><span>공부 잠금</span><em id="vLock"></em></button>`);
+document.querySelector("#dlgSet .dlg").insertAdjacentHTML("beforeend", `
+  <section class="pane" data-pane="lock" hidden>
+    <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>공부 잠금</h2></div>
+    <div id="lkBox"></div>
+  </section>`);
+window.ttOnPane = name => { if(name === "lock") drawBox(); if(name === "main") drawVal(); };
+function drawVal(){ if($("vLock")) $("vLock").textContent = !SL ? "" : st.enabled ? "켜짐" : "꺼짐"; }
 document.querySelector("main").insertAdjacentHTML("afterbegin", `
   <div id="quickBar" class="quick-bar" hidden>
-    <span>🔓 잠깐 해제 중 · <b id="qbLeft"></b> 남음</span>
+    <span>잠깐 해제 중 · <b id="qbLeft" class="mono"></b> 남음</span>
     <button type="button" id="qbRelock">다시 잠그기</button>
   </div>`);
 document.body.insertAdjacentHTML("beforeend", `
 <dialog id="dlgLock" class="lock-dlg">
   <div class="lock">
-    <div class="lock-ic">📵</div>
     <div class="lock-sub">공부 시간이야</div>
     <div class="lock-subj" id="lkSubj"></div>
     <div class="lock-time" id="lkTime"></div>
@@ -51,7 +56,7 @@ document.body.insertAdjacentHTML("beforeend", `
     </details>
   </div>
 </dialog>
-<dialog id="dlgCode">
+<dialog id="dlgCode" class="sheet">
   <form method="dialog" class="dlg">
     <h2 id="cdTitle"></h2>
     <div class="muted" id="cdInfo"></div>
@@ -60,7 +65,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="dlg-btns" id="cdBtns"></div>
   </form>
 </dialog>
-<dialog id="dlgApps">
+<dialog id="dlgApps" class="sheet tall">
   <form method="dialog" class="dlg">
     <h2>잠금 중 쓸 수 있는 앱</h2>
     <div class="muted">홈 화면·전화·메시지는 원래 돼. 여기서 고른 앱도 공부 시간에 그냥 열려.</div>
@@ -68,7 +73,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <div id="apList" class="ap-list"><div class="muted">불러오는 중…</div></div>
     <div class="lock-err" id="apErr"></div>
     <div class="dlg-btns"><span class="muted" id="apCount"></span><span class="sp"></span>
-      <button value="cancel" class="ghost">취소</button><button type="button" class="primary" id="apSave">저장</button></div>
+      <button value="cancel" class="txt">취소</button><button type="button" class="primary" id="apSave">저장</button></div>
   </form>
 </dialog>`);
 
@@ -107,26 +112,27 @@ window.ttScheduleChanged = pushWindows;
 async function drawBox(){
   const box = $("lkBox"); if(!box) return;
   const user = window.ttUser();
-  if(!SL){ box.innerHTML = `<div class="muted">안드로이드 앱에서만 돼</div>`; return; }
-  if(!user){ box.innerHTML = `<div class="muted">PyNest 계정으로 로그인한 사람만 쓸 수 있어 (☁️ 버튼)</div>`; return; }
+  if(!SL){ box.innerHTML = `<p class="muted">안드로이드 앱에서만 돼</p>`; return; }
+  if(!user){ box.innerHTML = `<p class="muted">PyNest 계정으로 로그인한 사람만 쓸 수 있어. 설정의 PyNest 계정에서 로그인해 줘.</p>`; return; }
   try{ st = await SL.status(); }catch{}
+  drawVal();
   const remMin = Math.floor(st.remainingMs/60000);
   const nApps = (st.allowApps || []).length;
   box.innerHTML = `
-    ${st.enabled ? `<div class="lk-on">켜짐 · 공부 시간엔 허용한 앱만 열려</div>` :
-      `<div class="muted">공부 시간에 허용하지 않은 앱을 켜면 차단 화면이 덮이고 소리가 멈춰. 끄려면 다른 기기에서 받은 해제 코드가 필요해.</div>`}
-    ${st.enabled && !st.serviceOn ? `<div class="lock-err">접근성 권한이 꺼져 있어서 지금은 안 막혀. <button type="button" class="ghost" id="lkFix">접근성 설정 열기</button></div>` : ""}
-    <div class="lk-card">
-      <div class="lk-row"><span>📱 잠금 중 쓸 수 있는 앱</span><button type="button" class="ghost" id="lkApps">${nApps ? nApps + "개 고름" : "고르기"}</button></div>
-      <div class="lk-row"><span>⏳ 하루 잠깐 해제 시간</span>
-        <select id="lkAllow">${ALLOW_OPTS.map(m => `<option value="${m}" ${m===st.allowanceMin?"selected":""}>${m ? m + "분" : "안 씀"}</option>`).join("")}</select></div>
-      ${st.allowanceMin ? `<div class="muted">오늘 ${remMin}분 남음 · 새벽 3시에 다시 채워져</div>` : ""}
-      <label class="opt"><input type="checkbox" id="lkBrk" ${lockBreak()?"checked":""}> 휴식 시간에도 잠그기</label>
+    <p class="muted">${st.enabled ? "켜져 있어. 공부 교시엔 허용한 앱만 열려. 앱을 더 허용하거나 해제 시간을 늘리려면 해제 코드가 필요해 (줄이는 건 그냥 돼)."
+      : "공부 교시에 허용하지 않은 앱을 켜면 차단 화면이 덮이고 소리가 멈춰. 끄려면 다른 기기에서 받은 해제 코드가 필요해."}</p>
+    ${st.enabled && !st.serviceOn ? `<div class="warn"><span>접근성 권한이 꺼져 있어서 지금은 안 막혀</span><button type="button" class="txt" id="lkFix">설정 열기</button></div>` : ""}
+    <div class="list">
+      <button type="button" class="li nav" id="lkApps"><span>잠금 중 쓸 수 있는 앱<small>홈·전화·메시지는 원래 돼</small></span><em>${nApps ? nApps + "개" : "없음"}</em></button>
+      <label class="li"><span>하루 잠깐 해제 시간${st.allowanceMin ? `<small>오늘 ${remMin}분 남음 · 새벽 3시에 다시 채워져</small>` : ""}</span>
+        <select id="lkAllow" class="sel">${ALLOW_OPTS.map(m => `<option value="${m}" ${m===st.allowanceMin?"selected":""}>${m ? m + "분" : "안 씀"}</option>`).join("")}</select></label>
+      <label class="li"><span>휴식 시간에도 잠그기</span><input type="checkbox" class="sw" id="lkBrk" ${lockBreak()?"checked":""}></label>
     </div>
-    ${st.enabled ? `<div class="muted">앱을 더 허용하거나 해제 시간을 늘리려면 해제 코드가 필요해. 줄이는 건 그냥 돼.</div>
-      <button type="button" class="ghost danger" id="lkOff">잠금 끄기 (해제 코드 필요)</button>` :
-      `<button type="button" class="primary lk-big" id="lkOn">📵 공부 잠금 켜기</button>
-       <button type="button" class="ghost" id="lkIssue">🔑 다른 폰 잠금 해제 코드 받기</button>`}`;
+    <div class="list">
+      ${st.enabled ? `<button type="button" class="li act danger" id="lkOff"><span>잠금 끄기<small>해제 코드 필요</small></span></button>` :
+        `<button type="button" class="li act" id="lkOn">공부 잠금 켜기</button>
+         <button type="button" class="li act" id="lkIssue"><span>다른 폰 해제 코드 받기<small>잠긴 폰에 입력할 코드</small></span></button>`}
+    </div>`;
   if($("lkFix")) $("lkFix").onclick = () => SL.openAccessibility();
   $("lkApps").onclick = openApps;
   $("lkAllow").onchange = e => changeAllowance(+e.target.value);
@@ -138,7 +144,7 @@ async function drawBox(){
   if($("lkOn")) $("lkOn").onclick = turnOn;
   if($("lkIssue")) $("lkIssue").onclick = issueCode;
 }
-$("btnSet").addEventListener("click", () => { drawBox(); refresh(); });
+$("btnSet").addEventListener("click", () => { refresh().then(drawVal); });
 window.ttOnLogin.push(() => refresh());
 
 /* ---------- 하루 잠깐 해제 시간 ---------- */
@@ -286,9 +292,10 @@ async function showLock(){
     lastAppsKey = key;
     if(key && !appCache){ try{ appCache = (await SL.listApps()).apps; }catch{} }
     const extra = (st.allowApps || []).map(p => (appCache || []).find(a => a.pkg === p) || {pkg:p, label:p.split(".").pop(), icon:""});
-    $("lkAppGrid").innerHTML = `<button type="button" data-act="dial"><span class="la-ic">📞</span>전화</button>
-      <button type="button" data-act="sms"><span class="la-ic">💬</span>메시지</button>` +
-      extra.map(a => `<button type="button" data-pkg="${esc(a.pkg)}">${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="la-ic">📱</span>`}${esc(a.label)}</button>`).join("");
+    const I = p => `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+    $("lkAppGrid").innerHTML = `<button type="button" data-act="dial">${I('<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a1 1 0 0 1-1 1A16 16 0 0 1 4 5a1 1 0 0 1 1-1z"/>')}전화</button>
+      <button type="button" data-act="sms">${I('<path d="M4 5h16v11H9l-5 4z"/>')}메시지</button>` +
+      extra.map(a => `<button type="button" data-pkg="${esc(a.pkg)}">${a.icon ? `<img src="${a.icon}" alt="">` : `<span class="la-ic">${esc(a.label.slice(0,1))}</span>`}${esc(a.label)}</button>`).join("");
   }
   // 잠깐 해제
   const remMin = Math.floor(st.remainingMs/60000);
