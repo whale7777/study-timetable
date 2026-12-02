@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://zzvmssovcmaovraebssk.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<title>마지막 단계</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../flow.css">
+</head>
+<body>
+<main id="m"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
+<script src="../flow.js"></script>
+<script>
+(async () => {
+  if(!await needLogin()) return;
+  if(!token()){ location.replace(BASE); return; }
+  $("m").innerHTML = `${steps(6)}<div class="body">
+    <h1>마지막입니다. 정말로 해제 코드를 발급하시겠습니까?</h1>
+    <p>발급하면 되돌릴 수 없습니다. 코드는 10분 동안만 쓸 수 있고, 이 화면에서만 볼 수 있습니다.</p>
+    <div class="err" id="err"></div></div>
+    <div class="foot"><button class="no" id="no">아니요, 발급하지 않겠습니다</button>
+    <button class="hold" id="hold"><i id="hb"></i><span>3초 동안 눌러서 발급</span></button></div>`;
+  $("no").onclick = giveUp;
+  holdFor($("hold"), $("hb"), 3000, issue);
+})();
+function holdFor(btn, bar, ms, done){
+  let t0 = 0, raf = 0;
+  const tick = () => { const p = Math.min(1, (Date.now()-t0)/ms); bar.style.width = (p*100)+"%"; if(p >= 1){ stop(); done(); } else raf = requestAnimationFrame(tick); };
+  const start = e => { e.preventDefault(); t0 = Date.now(); raf = requestAnimationFrame(tick); };
+  const stop = () => { cancelAnimationFrame(raf); bar.style.width = "0"; };
+  btn.addEventListener("pointerdown", start); ["pointerup","pointerleave","pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
+}
+async function issue(){
+  const {data, error} = await SB.rpc("tt_unlock_issue", {p_token: token()});
+  if(error){ $("err").textContent = errMsg(error); return; }
+  sessionStorage.removeItem("tt.flow");
+  show(data);
+}
+// 코드는 글자가 아니라 그림으로, 버튼을 누르고 있는 동안만 보임
+function show(code){
+  const until = Date.now() + 10*60000;
+  $("m").innerHTML = `${steps(6)}<div class="body">
+    <h1>해제 코드</h1>
+    <p class="muted">아래 버튼을 누르고 있는 동안만 보입니다. 손을 떼거나 다른 창으로 가면 사라집니다. 대소문자·기호를 구분합니다.</p>
+    <canvas id="cv" width="800" height="300"></canvas>
+    <div class="muted" id="left"></div></div>
+    <div class="foot"><button class="hold" id="peek"><i></i><span>누르고 있는 동안 보기</span></button></div>`;
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const blank = () => { ctx.clearRect(0,0,cv.width,cv.height); ctx.fillStyle="#fafafa"; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.fillStyle="#bbb"; ctx.font="28px sans-serif"; ctx.textAlign="center"; ctx.fillText(Date.now() > until ? "만료됐습니다" : "가려짐", 400, 160); };
+  const draw = () => {
+    if(Date.now() > until){ blank(); return; }
+    ctx.clearRect(0,0,cv.width,cv.height); ctx.fillStyle="#fff"; ctx.fillRect(0,0,cv.width,cv.height);
+    ctx.strokeStyle="rgba(0,0,0,.08)";
+    for(let i=0;i<40;i++){ ctx.beginPath(); ctx.moveTo(Math.random()*800,Math.random()*300); ctx.lineTo(Math.random()*800,Math.random()*300); ctx.stroke(); }
+    ctx.fillStyle="#151515"; ctx.font="500 44px 'IBM Plex Mono', monospace"; ctx.textAlign="center";
+    const parts = code.match(/.{1,7}/g);
+    parts.forEach((p, i) => ctx.fillText(p.split("").join(" "), 400, 70 + i*62));
+  };
+  blank();
+  const peek = $("peek");
+  const on = e => { e.preventDefault(); draw(); }, off = () => blank();
+  peek.addEventListener("pointerdown", on); ["pointerup","pointerleave","pointercancel"].forEach(ev => peek.addEventListener(ev, off));
+  window.addEventListener("blur", off); document.addEventListener("visibilitychange", off);
+  document.addEventListener("keyup", e => { if(e.key === "PrintScreen"){ off(); try{ navigator.clipboard.writeText(""); }catch{} } });
+  const t = setInterval(() => {
+    const l = until - Date.now();
+    if(l <= 0){ clearInterval(t); $("left").textContent = "만료됐습니다. 처음부터 다시 해야 합니다."; off(); return; }
+    $("left").textContent = `${Math.floor(l/60000)}분 ${String(Math.floor(l/1000)%60).padStart(2,"0")}초 남음`;
+  }, 500);
+}
+</script>
+</body>
+</html>

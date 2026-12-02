@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://zzvmssovcmaovraebssk.supabase.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
+<meta name="referrer" content="no-referrer">
+<title>4단계</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="../flow.css">
+</head>
+<body>
+<main id="m"></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js" integrity="sha384-A97u3Qnt9GZHURO9YJZRe7VQgGUeFzcv6I1oIGnUTxQrCxnpQMwR0/G8F2zt9abZ" crossorigin="anonymous"></script>
+<script src="../flow.js"></script>
+<script>
+const SENT = "나는 지금 공부 대신 잠금 해제를 선택합니다";
+(async () => {
+  if(!await needLogin()) return;
+  if(!token()){ location.replace(BASE); return; }
+  $("m").innerHTML = `${steps(4)}<div class="body">
+    <h1>아래 문장을 직접 입력하십시오.</h1>
+    <div class="box"><b>${SENT}</b></div>
+    <input id="a" class="field" autocomplete="off" spellcheck="false" placeholder="여기에 그대로 입력">
+    <p class="muted" style="margin-top:10px">붙여넣기는 안 됩니다. 쓰면서 한 번 더 생각해 보십시오.</p>
+    <div class="err" id="err"></div></div>
+    <div class="foot"><button class="no" id="no">아니요, 쓰지 않겠습니다</button><button class="yes" id="yes">입력했습니다</button></div>`;
+  $("a").addEventListener("paste", e => e.preventDefault());
+  $("a").addEventListener("drop", e => e.preventDefault());
+  $("no").onclick = giveUp;
+  waitBtn($("yes"), 5, "입력했습니다");
+  $("yes").onclick = async () => {
+    if($("a").value.trim() !== SENT){ $("err").textContent = ERR.flow_answer; return; }
+    try{ await step(4, SENT); }catch(e){ $("err").textContent = errMsg(e); return; }
+    breathe();
+  };
+})();
+function breathe(){
+  $("m").innerHTML = `${steps(5)}<div class="body">
+    <h1>30초 동안 아무것도 하지 마십시오.</h1>
+    <p>숨을 크게 쉬고, 이 교시가 끝나면 무엇을 할지 떠올려 보십시오.</p>
+    <div class="count" id="c">30</div>
+    <div class="err" id="err"></div></div>
+    <div class="foot"><button class="no" id="no">아니요, 공부로 돌아가겠습니다</button><button class="yes" id="yes" disabled>정말로 계속하시겠습니까?</button></div>`;
+  $("no").onclick = giveUp;
+  const end = Date.now() + 31000;
+  const t = setInterval(() => {
+    const l = Math.max(0, Math.ceil((end - Date.now())/1000) - 1);
+    $("c").textContent = l;
+    if(l <= 0){ clearInterval(t); $("yes").disabled = false; $("yes").textContent = "예, 그래도 계속하겠습니다"; }
+  }, 200);
+  // 다른 창으로 가면 처음부터
+  document.addEventListener("visibilitychange", () => { if(document.hidden){ clearInterval(t); $("c").textContent = "다른 곳을 봐서 30초를 다시 셉니다"; setTimeout(breathe, 1500); } }, {once:true});
+  $("yes").onclick = async () => {
+    try{ await step(5); location.href = BASE + "4/"; }catch(e){ $("err").textContent = errMsg(e); }
+  };
+}
+</script>
+</body>
+</html>
