@@ -43,7 +43,7 @@ import java.util.Set;
  */
 public class StudyLockService extends AccessibilityService {
 
-    private static final Set<String> BASE_ALLOW = new HashSet<>(Arrays.asList(
+    static final Set<String> BASE_ALLOW = new HashSet<>(Arrays.asList(
             "com.samsung.android.dialer", "com.samsung.android.incallui", "com.samsung.android.messaging",
             "com.samsung.android.app.contacts", "com.samsung.android.contacts",
             "com.google.android.dialer", "com.google.android.apps.messaging", "com.google.android.contacts",
@@ -89,6 +89,7 @@ public class StudyLockService extends AccessibilityService {
     private final Runnable watchdog = new Runnable() {
         @Override public void run() {
             try { checkForeground(null); } catch (Exception ignored) { }
+            try { OwnerMode.sync(StudyLockService.this, false); } catch (Exception ignored) { }
             handler.postDelayed(this, overlay != null ? 1000 : 2000);
         }
     };

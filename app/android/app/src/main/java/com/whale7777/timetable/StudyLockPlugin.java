@@ -28,6 +28,7 @@ public class StudyLockPlugin extends Plugin {
 
     @PluginMethod
     public void status(PluginCall call) {
+        OwnerMode.sync(getContext(), false);
         JSObject r = new JSObject();
         r.put("serviceOn", StudyLockService.isOn(getContext()));
         r.put("enabled", LockStore.enabled(getContext()));
@@ -37,6 +38,7 @@ public class StudyLockPlugin extends Plugin {
         r.put("label", LockStore.currentLabel(getContext()));
         r.put("allowanceMin", LockStore.allowanceMin(getContext()));
         r.put("remainingMs", LockStore.remainingMs(getContext()));
+        r.put("owner", OwnerMode.isOwner(getContext()));
         JSArray apps = new JSArray();
         for (String p : LockStore.allowApps(getContext())) apps.put(p);
         r.put("allowApps", apps);
@@ -46,6 +48,7 @@ public class StudyLockPlugin extends Plugin {
     @PluginMethod
     public void setEnabled(PluginCall call) {
         LockStore.setEnabled(getContext(), Boolean.TRUE.equals(call.getBoolean("enabled", false)));
+        OwnerMode.sync(getContext(), true);
         call.resolve();
     }
 
@@ -53,6 +56,7 @@ public class StudyLockPlugin extends Plugin {
     @PluginMethod
     public void setWindows(PluginCall call) {
         LockStore.setWindows(getContext(), call.getString("windows", "[]"));
+        OwnerMode.sync(getContext(), false);
         call.resolve();
     }
 
@@ -60,6 +64,7 @@ public class StudyLockPlugin extends Plugin {
     public void setUnlockedUntil(PluginCall call) {
         Long until = call.getLong("until", 0L);
         LockStore.setUnlockedUntil(getContext(), until == null ? 0 : until);
+        OwnerMode.sync(getContext(), false);
         call.resolve();
     }
 
@@ -68,6 +73,7 @@ public class StudyLockPlugin extends Plugin {
     public void setAllowance(PluginCall call) {
         Integer m = call.getInt("minutes", 0);
         LockStore.setAllowanceMin(getContext(), m == null ? 0 : m);
+        OwnerMode.sync(getContext(), false);
         call.resolve();
     }
 
@@ -78,7 +84,9 @@ public class StudyLockPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("ok", ok);
         r.put("remainingMs", LockStore.remainingMs(getContext()));
+        r.put("owner", OwnerMode.isOwner(getContext()));
         r.put("quickUntil", LockStore.quickUntil(getContext()));
+        OwnerMode.sync(getContext(), false);
         call.resolve(r);
     }
 
@@ -104,9 +112,19 @@ public class StudyLockPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** 기기 소유자 내려놓기 (JS에서 잠금 켜져 있으면 해제 코드 확인 후 부름) */
+    @PluginMethod
+    public void releaseOwner(PluginCall call) {
+        OwnerMode.release(getContext());
+        JSObject r = new JSObject();
+        r.put("owner", OwnerMode.isOwner(getContext()));
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void relock(PluginCall call) {
         LockStore.relock(getContext());
+        OwnerMode.sync(getContext(), false);
         call.resolve();
     }
 
@@ -115,6 +133,7 @@ public class StudyLockPlugin extends Plugin {
     @PluginMethod
     public void setAllowApps(PluginCall call) {
         LockStore.setAllowApps(getContext(), call.getString("apps", "[]"));
+        OwnerMode.sync(getContext(), false);
         call.resolve();
     }
 
