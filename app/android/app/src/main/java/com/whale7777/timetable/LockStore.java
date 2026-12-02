@@ -110,6 +110,14 @@ final class LockStore {
         return q > System.currentTimeMillis() ? q : 0;
     }
 
+    static String usedDay(Context c) { return today(); }
+
+    /** 다른 기기에서 쓴 오늘 해제 시간: 같은 날이면 더 많이 쓴 쪽으로 맞춤 */
+    static synchronized void mergeUsage(Context c, String day, long ms) {
+        if (day == null || !day.equals(today()) || ms <= usedMs(c)) return;
+        prefs(c).edit().putString("usedDay", today()).putLong("usedMs", Math.min(ms, 600 * 60_000L)).apply();
+    }
+
     /** 잠깐 해제할 시간(분) — 마지막으로 고른 값 */
     static int quickPick(Context c) { return prefs(c).getInt("quickPick", 5); }
     static void setQuickPick(Context c, int m) { prefs(c).edit().putInt("quickPick", Math.max(1, Math.min(600, m))).apply(); }
