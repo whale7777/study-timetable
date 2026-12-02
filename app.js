@@ -43,9 +43,13 @@ let done = store.get("tt.done", {});                   // "YYYY-MM-DD|r" -> 1 (�
 // [{id, s:과목, t:목표, done:null | "YYYY-MM-DD|r"(끝낸 교시)}]
 let goals = store.get("tt.goals", []);
 if(!Array.isArray(goals)) goals = [];
+// 시간표 형태별 데이터: baseFull = 하루 전체 1시간 칸, free = 요일별 자유 일정 [{id,s,a,b}], ovrFree = 날짜별 이번 주만
+let baseFull = store.get("tt.baseFull", null);
+let free = store.get("tt.free", null);
+let ovrFree = store.get("tt.ovrFree", {});
 const save = () => {
   store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
-  store.set("tt.goals", goals);
+  store.set("tt.goals", goals); store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree);
   if(window.ttOnSave) window.ttOnSave();               // 앱: 서버 동기화
 };
 
@@ -70,49 +74,105 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
 (function cleanOvr(){
   const cut = dateKey(addDays(studyDay(), -14));
   for(const k of Object.keys(ovr)) if(k.split("|")[0] < cut) delete ovr[k];
+  for(const k of Object.keys(ovrFree)) if(k < cut) delete ovrFree[k];
   const cut2 = dateKey(addDays(studyDay(), -56));
   for(const k of Object.keys(done)) if(k.split("|")[0] < cut2) delete done[k];
   goals = goals.filter(g => !g.done || g.done.split("|")[0] >= cut2);
-  store.set("tt.ovr", ovr); store.set("tt.done", done); store.set("tt.goals", goals);
+  store.set("tt.ovr", ovr); store.set("tt.done", done); store.set("tt.goals", goals); store.set("tt.ovrFree", ovrFree);
 })();
 
-/* ============ 교시 계산 ============ */
+/* ============ 시간표 형태 ============ */
+// school: 학교 시간은 비움(처음 시간표) · full: 하루 전체 1시간 칸(방학용) · free: 요일별 자유 일정
+const LAYOUTS = {school:"학교 시간 비우기", full:"하루 전체 1시간 칸", free:"자유 일정"};
+const FULL_TIMES = Array.from({length:21}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 02시
+const layout = () => LAYOUTS[set.layout] ? set.layout : "school";
 const isStudy = s => !!s && !FIXED.includes(s);
-function subjectAt(day, r){
-  const k = dateKey(day)+"|"+r;
-  return (k in ovr) ? ovr[k] : base[r][dow(day)];
+
+// 하루 전체 칸 처음값: 평일 낮은 '학교', 저녁·밤은 지금 시간표 그대로, 주말 아침 칸은 9시로
+function defaultFull(){
+  const g = FULL_TIMES.map(() => Array(7).fill(""));
+  FULL_TIMES.forEach((rt, r) => { for(let d=0; d<5; d++) if(rt.hour >= 8 && rt.hour < (d === 2 ? 15 : 17)) g[r][d] = "학교"; });
+  ROW_TIMES.forEach((rt, i) => {
+    const r = rt.hour != null ? FULL_TIMES.findIndex(x => x.hour === rt.hour) : FULL_TIMES.findIndex(x => x.hour === 9);
+    if(r >= 0) for(let d=0; d<7; d++) if(base[i][d]) g[r][d] = base[i][d];
+  });
+  return g;
 }
-// 한 칸의 시간(분, 그날 0시 기준)과 공부/휴식 구간
+// 자유 일정 처음값: 지금(학교 시간 비우기) 시간표를 시간 그대로 옮김
+function defaultFree(){
+  return DAYS.map((_, d) => {
+    const out = [];
+    ROW_TIMES.forEach((rt, r) => {
+      const s = base[r][d]; if(!s) return;
+      const a = rt.start != null ? rt.start : rt.hour*60 + ((isStudy(s) && LATE[d] && rt.hour >= 22) ? 10 : 0);
+      const last = out[out.length-1];
+      if(!isStudy(s) && last && last.s === s && last.b === (rt.start ?? rt.hour*60)){ last.b += 60; return; }
+      out.push({id: Math.random().toString(36).slice(2, 8), s, a, b: isStudy(s) ? a + 50 : a + 60});
+    });
+    return out;
+  });
+}
+if(!Array.isArray(baseFull) || baseFull.length !== FULL_TIMES.length) baseFull = null;
+if(!Array.isArray(free) || free.length !== 7) free = null;
+function ensureLayoutData(){
+  if(!baseFull) baseFull = defaultFull();
+  if(!free) free = defaultFree();
+}
+ensureLayoutData();
+
+/* ============ 교시 계산 ============ */
+const gridRows = () => layout() === "full" ? FULL_TIMES : ROW_TIMES;
+const gridBase = () => layout() === "full" ? baseFull : base;
+// 칸 키: 처음 시간표는 예전과 같은 "날짜|r" (완료·목표 기록 유지), 나머지는 형태별 접두어
+const gkey = (day, r) => dateKey(day) + "|" + (layout() === "full" ? "f" + r : r);
+function subjectAt(day, r){
+  const k = gkey(day, r);
+  return (k in ovr) ? ovr[k] : ((gridBase()[r] || [])[dow(day)] || "");
+}
+function studyPhases(a){
+  return set.mode === "pomo"
+    ? [{t:"study",a,b:a+25},{t:"break",a:a+25,b:a+30},{t:"study",a:a+30,b:a+55},{t:"break",a:a+55,b:a+60}]
+    : [{t:"study",a,b:a+50},{t:"break",a:a+50,b:a+60}];
+}
+// 1시간 칸 하나 (학교 시간 비우기 / 하루 전체)
 function slotOf(day, r){
   const s = subjectAt(day, r);
   if(!s) return null;
-  const d = dow(day), rt = ROW_TIMES[r];
-  let a;
-  if(rt.start != null) a = rt.start;
-  else a = rt.hour*60 + ((isStudy(s) && LATE[d] && rt.hour >= 22) ? 10 : 0);
-  if(!isStudy(s)) return {s, r, d, a: rt.start ?? rt.hour*60, b:(rt.start ?? rt.hour*60)+60, phases:[], fixed:true};
-  const phases = set.mode === "pomo"
-    ? [{t:"study",a,b:a+25},{t:"break",a:a+25,b:a+30},{t:"study",a:a+30,b:a+55},{t:"break",a:a+55,b:a+60}]
-    : [{t:"study",a,b:a+50},{t:"break",a:a+50,b:a+60}];
-  const studyEnd = set.mode === "pomo" ? a+55 : a+50;
-  return {s, r, d, a, b:studyEnd, phases, fixed:false};
+  const d = dow(day), rt = gridRows()[r], key = gkey(day, r);
+  const t = rt.start != null ? rt.start : rt.hour*60;
+  if(!isStudy(s)) return {s, r, d, key, a: t, b: t + 60, phases: [], fixed: true};
+  const a = rt.start != null ? rt.start : rt.hour*60 + ((LATE[d] && rt.hour >= 22) ? 10 : 0);
+  return {s, r, d, key, a, b: set.mode === "pomo" ? a+55 : a+50, phases: studyPhases(a), fixed: false};
 }
+function freeList(day){ const k = dateKey(day); return (k in ovrFree) ? ovrFree[k] : ((free && free[dow(day)]) || []); }
+// 그날 교시 목록 (시간 순). 이어지는 고정 일정(학원 18~22 등)은 하나로 합침
 function slotsOfDay(day){
   const out = [], t0 = day.getTime();
-  for(let r=0; r<ROW_TIMES.length; r++){
-    const x = slotOf(day, r); if(!x) continue;
+  const add = x => {
     x.day = day; x.ms = t0 + x.a*60000;
     x.phases.forEach(p => { p.ms = t0 + p.a*60000; p.end = t0 + p.b*60000; p.slot = x; });
     out.push(x);
+  };
+  if(layout() === "free"){
+    freeList(day).filter(p => p.s && p.b > p.a).slice().sort((x, y) => x.a - y.a).forEach(p => {
+      const fixed = !isStudy(p.s);
+      add({s: p.s, id: p.id, d: dow(day), key: dateKey(day) + "|p" + p.id, a: p.a, b: p.b, fixed,
+           phases: fixed ? [] : [{t:"study", a: p.a, b: p.b}]});
+    });
+    return out;
+  }
+  const rows = gridRows();
+  for(let r=0; r<rows.length; r++){
+    const x = slotOf(day, r); if(!x) continue;
+    if(x.fixed){
+      if(r > 0 && subjectAt(day, r-1) === x.s) continue;
+      for(let k=r+1; k<rows.length && subjectAt(day, k) === x.s; k++) x.b = slotOf(day, k).b;
+    }
+    add(x);
   }
   return out;
 }
-// 고정 일정이 이어지면 하나로 (학원 18~22 같은 것)
-function mergedFixedEnd(day, r){
-  const s = subjectAt(day, r); let end = slotOf(day, r).b;
-  for(let k=r+1; k<ROW_TIMES.length && subjectAt(day,k)===s; k++) end = slotOf(day,k).b;
-  return end;
-}
+const slotByKey = (day, k) => slotsOfDay(day).find(x => x.key === k) || null;
 
 /* ============ 교시 목표 ============ */
 // 칸 키("YYYY-MM-DD|r") -> 목표. 끝낸 목표는 끝낸 칸에 그대로, 남은 목표는
@@ -125,8 +185,8 @@ function goalMap(){
   for(let i=-1; i<=35; i++){
     for(const x of slotsOfDay(addDays(today, i))){
       if(x.fixed || !q[x.s] || !q[x.s].length) continue;
-      const k = dateKey(x.day)+"|"+x.r;
-      if(m[k] || done[k] || x.ms + 3600000 <= now) continue;
+      const k = x.key;
+      if(m[k] || done[k] || x.ms + (x.b - x.a)*60000 <= now) continue;
       m[k] = q[x.s].shift();
     }
   }
@@ -144,8 +204,8 @@ function parseGoals(txt){
 }
 const gid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 function slotLabel(k){
-  const [ds, r] = k.split("|"), [y, mo, d] = ds.split("-").map(Number), day = new Date(y, mo-1, d);
-  const x = slotOf(day, +r), real = addDays(day, x ? Math.floor(x.a/1440) : 0);   // 자정 넘은 교시는 실제 날짜로
+  const [ds] = k.split("|"), [y, mo, d] = ds.split("-").map(Number), day = new Date(y, mo-1, d);
+  const x = slotByKey(day, k), real = addDays(day, x ? Math.floor(x.a/1440) : 0);   // 자정 넘은 교시는 실제 날짜로
   return `${md(real)}(${DAYS[dow(real)]})` + (x ? ` ${fmt(x.a)}` : "");
 }
 
@@ -176,14 +236,9 @@ function curState(){
   // 고정 일정(학원·운동·저녁) 중인지
   let fixedNow = null;
   if(!cur){
-    const day = midnight(new Date(now)), m = (now - day.getTime())/60000;
-    for(const dd of [day, addDays(day,-1)]){
-      const off = (day - dd)/86400000*1440;
-      for(let r=0; r<ROW_TIMES.length; r++){
-        const x = slotOf(dd, r);
-        if(x && x.fixed && m+off >= x.a && m+off < x.b){ fixedNow = {s:x.s, end:mergedFixedEnd(dd, r)}; break; }
-      }
-      if(fixedNow) break;
+    for(const dd of [today, addDays(today, -1), addDays(today, 1)]){
+      const x = slotsOfDay(dd).find(x => x.fixed && now >= x.ms && now < dd.getTime() + x.b*60000);
+      if(x){ fixedNow = {s: x.s, end: x.b}; break; }
     }
   }
   return {now, today, cur, next, fixedNow};
@@ -219,8 +274,8 @@ function render(){
     $("nextVal").innerHTML = `<i class="dot" style="background:${ink(next.slot.s)}"></i>${esc(next.slot.s)}`;
     $("nextSub").innerHTML = `${next.slot.d === dow(today) && dateKey(next.slot.day) === dateKey(today) ? "" : DAYS[next.slot.d] + " "}<span class="mono">${fmt(next.a)}</span> · ${mins>=60 ? Math.floor(mins/60)+"시간 "+(mins%60)+"분" : mins+"분"} 뒤`;
   }else{ $("nextVal").textContent = "-"; $("nextSub").textContent = ""; }
-  const curG = cur && gm[dateKey(cur.slot.day)+"|"+cur.slot.r];
-  const nextG = next && gm[dateKey(next.slot.day)+"|"+next.slot.r];
+  const curG = cur && gm[cur.slot.key];
+  const nextG = next && gm[next.slot.key];
   $("nowGoal").hidden = !curG; if(curG){ $("nowGoal").textContent = curG.t; $("nowGoal").classList.toggle("gd", !!curG.done); }
   $("nextGoal").hidden = !nextG; if(nextG) $("nextGoal").textContent = nextG.t;
 
@@ -236,56 +291,78 @@ function render(){
   $("weekView").hidden = view!=="week";
   $("dayView").hidden = view!=="day";
 
-  // 주간 표
-  let h = "<thead><tr><th class='t'></th>" + wk.map((dt,i)=>`<th class="${i===td?'today':''}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></th>`).join("") + "</tr></thead><tbody>";
-  ROW_TIMES.forEach((rt, r) => {
-    h += `<tr><td class="t">${rt.label.replace("시","")}</td>`;
-    wk.forEach((dt, d) => {
-      const x = slotOf(dt, r), k = dateKey(dt)+"|"+r, isOvr = k in ovr;
-      const isCur = cur && cur.slot.r===r && dateKey(cur.slot.day)===dateKey(dt);
-      const g = x && !x.fixed && gm[k];
-      const isDone = x && !x.fixed && (APP ? done[k] : g && g.done);
-      const cls = [d===td?"today":"", isOvr?"ovr":""].join(" ");
-      let inner = "";
-      if(x && x.fixed){
-        inner = (r>0 && subjectAt(dt, r-1)===x.s) ? `<div class="ev fx cont"></div>` : `<div class="ev fx">${esc(x.s)}</div>`;
-      }else if(x){
-        inner = `<div class="ev ${isCur?'cur':''} ${isDone?'done':''}" style="--f:${color(x.s)};--k:${ink(x.s)}"><b>${esc(x.s)}</b><span class="mono">${fmt(x.a)}</span>${g?`<span class="g">${esc(g.t)}</span>`:""}</div>`;
-      }
-      h += `<td class="${cls}" data-d="${d}" data-r="${r}">${inner}</td>`;
+  // 주간 표: 1시간 칸 형태는 표, 자유 일정은 시간 축 달력
+  const FREE = layout() === "free";
+  $("grid").hidden = FREE; $("freeWeek").hidden = !FREE;
+  const head = wk.map((dt,i)=>`<span class="${i===td?'today':''}" data-d="${i}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></span>`).join("");
+  if(!FREE){
+    const rows = gridRows();
+    let h = "<thead><tr><th class='t'></th>" + wk.map((dt,i)=>`<th class="${i===td?'today':''}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></th>`).join("") + "</tr></thead><tbody>";
+    rows.forEach((rt, r) => {
+      h += `<tr><td class="t">${rt.label.replace("시","")}</td>`;
+      wk.forEach((dt, d) => {
+        const x = slotOf(dt, r), k = gkey(dt, r), isOvr = k in ovr;
+        const isCur = cur && cur.slot.key === k;
+        const g = x && !x.fixed && gm[k];
+        const isDone = x && !x.fixed && (APP ? done[k] : g && g.done);
+        const cls = [d===td?"today":"", isOvr?"ovr":""].join(" ");
+        let inner = "";
+        if(x && x.fixed){
+          inner = (r>0 && subjectAt(dt, r-1)===x.s) ? `<div class="ev fx cont"></div>` : `<div class="ev fx">${esc(x.s)}</div>`;
+        }else if(x){
+          inner = `<div class="ev ${isCur?'cur':''} ${isDone?'done':''}" style="--f:${color(x.s)};--k:${ink(x.s)}"><b>${esc(x.s)}</b><span class="mono">${fmt(x.a)}</span>${g?`<span class="g">${esc(g.t)}</span>`:""}</div>`;
+        }
+        h += `<td class="${cls}" data-d="${d}" data-r="${r}">${inner}</td>`;
+      });
+      h += "</tr>";
     });
-    h += "</tr>";
-  });
-  $("grid").innerHTML = h + "</tbody>";
+    $("grid").innerHTML = h + "</tbody>";
+  }else{
+    const days = wk.map(dt => slotsOfDay(dt));
+    const all = days.flat();
+    const lo = Math.floor(Math.min(9*60, ...all.map(x => x.a)) / 60) * 60;
+    const hi = Math.ceil(Math.max(22*60, ...all.map(x => x.b)) / 60) * 60;
+    const K = 0.8, H = (hi - lo) * K;
+    let hours = "";
+    for(let m = lo; m < hi; m += 60) hours += `<span style="top:${(m-lo)*K}px">${pad(Math.floor(m/60)%24)}</span>`;
+    const cols = days.map((list, d) => `<div class="fw-col ${d===td?'today':''}" data-d="${d}" style="height:${H}px">` + list.map(x => {
+        const g = !x.fixed && gm[x.key], isDone = !x.fixed && (APP ? done[x.key] : g && g.done);
+        const isCur = cur && cur.slot.key === x.key;
+        const top = (x.a - lo) * K, ht = Math.max(16, (x.b - x.a) * K - 2);
+        return `<div class="ev ${x.fixed?'fx':''} ${isCur?'cur':''} ${isDone?'done':''} ${(dateKey(wk[d]) in ovrFree)?'ovrd':''}" data-d="${d}" data-k="${x.key}" style="top:${top}px;height:${ht}px;--f:${color(x.s)};--k:${ink(x.s)}"><b>${esc(x.s)}</b>${ht > 26 ? `<span class="mono">${fmt(x.a)}</span>` : ""}${g && ht > 40 ? `<span class="g">${esc(g.t)}</span>` : ""}</div>`;
+      }).join("") + (d === td && now >= wk[d].getTime() + lo*60000 && now < wk[d].getTime() + hi*60000 ? `<i class="fw-now" style="top:${((now - wk[d].getTime())/60000 - lo)*K}px"></i>` : "") + `</div>`).join("");
+    $("freeWeek").innerHTML = `<div class="fw-head"><span></span>${head}</div><div class="fw-body"><div class="fw-hours" style="height:${H}px">${hours}</div>${cols}</div>`;
+  }
 
   // 하루 보기
   $("dayBtns").innerHTML = wk.map((dt,i)=>`<button class="${i===selDay?'on':''} ${i===td?'today':''}" data-d="${i}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></button>`).join("");
   const day = wk[selDay], t0 = day.getTime(), isToday = selDay === td;
   let dh = "", lineDone = !isToday;
   const nowLine = () => `<div class="nowline"><span class="mono">${fmt((now - t0)/60000)}</span></div>`;
-  for(let r=0; r<ROW_TIMES.length; r++){
-    const x = slotOf(day, r); if(!x) continue;
-    if(x.fixed && r>0 && subjectAt(day, r-1)===x.s) continue;
-    const end = x.fixed ? mergedFixedEnd(day, r) : x.b;
-    const isCur = cur && cur.slot.r===r && dateKey(cur.slot.day)===dateKey(day);
+  const dayOvr = FREE && (dateKey(day) in ovrFree);
+  for(const x of slotsOfDay(day)){
+    const end = x.b, k = x.key;
+    const isCur = cur && cur.slot.key === k;
     if(!lineDone && !isCur && t0 + x.a*60000 > now){ dh += nowLine(); lineDone = true; }
     if(isCur) lineDone = true;
     const isPast = !isCur && t0 + end*60000 < now;
-    const k = dateKey(day)+"|"+r, isOvr = k in ovr;
+    const isOvr = FREE ? dayOvr : (k in ovr);
     const g = !x.fixed && gm[k];
     const isDone = !x.fixed && (APP ? !!done[k] : !!(g && g.done));
     const chk = x.fixed ? "" :
       (APP ? `<button type="button" class="chk ${isDone?'on':''}" data-chk="${k}" aria-label="완료">${ICON.check}</button>`
            : g ? `<button type="button" class="chk ${g.done?'on':''}" data-goal="${k}" aria-label="목표 완료">${ICON.check}</button>` : "") || `<span></span>`;
     const prog = isCur ? `<i class="prog" style="width:${(100*(now-cur.ms)/(cur.end-cur.ms)).toFixed(1)}%"></i>` : "";
-    dh += `<div class="item ${x.fixed?'fx':''} ${isCur?'cur':''} ${isPast&&!isDone?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${selDay}" data-r="${r}">
+    const ph = x.fixed ? "" : FREE ? `${x.b - x.a}분` : (set.mode==="pomo" ? "25·5·25·5" : "50·10");
+    dh += `<div class="item ${x.fixed?'fx':''} ${isCur?'cur':''} ${isPast&&!isDone?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${selDay}" ${x.r != null ? `data-r="${x.r}"` : ""} data-k="${k}">
       <div class="tm mono">${fmt(x.a)}<small>${fmt(end)}</small></div>
       <div class="blk" style="--f:${x.fixed?'transparent':color(x.s)};--k:${x.fixed?'var(--sub)':ink(x.s)}">${prog}
-        <div class="bh"><b>${esc(x.s)}</b>${x.fixed?"":`<span class="ph">${set.mode==="pomo"?"25·5·25·5":"50·10"}</span>`}</div>
+        <div class="bh"><b>${esc(x.s)}</b>${ph?`<span class="ph">${ph}</span>`:""}</div>
         ${g?`<div class="bg">${esc(g.t)}</div>`:""}
       </div>${chk}</div>`;
   }
   if(!lineDone) dh += nowLine();
+  if(FREE && editing) dh += `<button type="button" class="ghost wide-add" data-dayedit="${selDay}">${DAYS[selDay]}요일 일정 고치기</button>`;
   $("dayList").innerHTML = dh || `<div class="muted pad">이날은 교시가 없어</div>`;
   if(view === "day" && !scrolledOnce){
     const c = document.querySelector("#dayList .cur, #dayList .nowline");
@@ -296,7 +373,7 @@ function render(){
   const cnt = {}, fin = {}; let total = 0, totalDone = 0;
   wk.forEach(dt => slotsOfDay(dt).forEach(x => {
     if(x.fixed) return;
-    const k = dateKey(dt)+"|"+x.r;
+    const k = x.key;
     cnt[x.s]=(cnt[x.s]||0)+1; total++;
     if(APP ? done[k] : (gm[k] && gm[k].done)){ fin[x.s]=(fin[x.s]||0)+1; totalDone++; }
   }));
@@ -315,11 +392,11 @@ function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&l
 /* ============ 편집 ============ */
 let edTarget = null, edPick = null;
 function openEdit(d, r){
-  const day = weekDates(studyDay())[d], k = dateKey(day)+"|"+r;
+  const day = weekDates(studyDay())[d], k = gkey(day, r);
   edTarget = {d, r, day, k};
-  const curS = subjectAt(day, r), baseS = base[r][d];
+  const curS = subjectAt(day, r), baseS = gridBase()[r][d];
   edPick = curS;
-  const rt = ROW_TIMES[r];
+  const rt = gridRows()[r];
   $("edTitle").textContent = `${DAYS[d]} ${md(day)} · ${rt.label}`;
   $("edInfo").textContent = (k in ovr) ? `매주 원래 칸: ${baseS || "빈칸"}` : "";
   $("edOnceLabel").textContent = `이번 주만`;
@@ -344,9 +421,10 @@ $("dlgEdit").addEventListener("close", () => {
   const {d, r, k} = edTarget;
   if(act === "save"){
     const scope = document.querySelector('input[name=scope]:checked').value;
-    if(scope === "perm"){ base[r][d] = edPick; delete ovr[k]; }
-    else { if(edPick === base[r][d]) delete ovr[k]; else ovr[k] = edPick; }
-    toast(scope === "perm" ? `매주 ${DAYS[d]} ${ROW_TIMES[r].label} → ${edPick||"빈칸"}` : `이번 주만 → ${edPick||"빈칸"}`);
+    const g = gridBase();
+    if(scope === "perm"){ g[r][d] = edPick; delete ovr[k]; }
+    else { if(edPick === g[r][d]) delete ovr[k]; else ovr[k] = edPick; }
+    toast(scope === "perm" ? `매주 ${DAYS[d]} ${gridRows()[r].label} → ${edPick||"빈칸"}` : `이번 주만 → ${edPick||"빈칸"}`);
   }else if(act === "revert"){ delete ovr[k]; toast("원래대로 돌렸어"); }
   edTarget = null; save(); render(); scheduleNative();
 });
@@ -364,14 +442,86 @@ function onCell(e){
     if(g){ g.done = g.done ? null : k; save(); render(); }
     return;
   }
+  const de = e.target.closest("[data-dayedit]");
+  if(de){ openDayEdit(+de.dataset.dayedit); return; }
   if(!editing) return;
+  if(layout() === "free"){ const el = e.target.closest("[data-d]"); if(el) openDayEdit(+el.dataset.d); return; }
   const el = e.target.closest("[data-r]"); if(!el) return;
   openEdit(+el.dataset.d, +el.dataset.r);
 }
 $("grid").addEventListener("click", onCell);
+$("freeWeek").addEventListener("click", onCell);
 $("dayList").addEventListener("click", onCell);
 $("btnEdit").onclick = () => { editing = !editing; render(); };
 $("editDone").onclick = () => { editing = false; render(); };
+
+/* ============ 자유 일정: 하루 일정 고치기 ============ */
+let deDay = 0, deList = [];
+const hm2min = v => { const [h, m] = String(v || "0:0").split(":").map(Number); let t = h*60 + (m || 0); if(h < 3) t += 1440; return t; };   // 새벽 0~2시는 전날 밤으로
+const min2hm = t => pad(Math.floor(t/60) % 24) + ":" + pad(t % 60);
+function openDayEdit(d){
+  deDay = d;
+  const day = weekDates(studyDay())[d];
+  deList = clone(freeList(day)).sort((a, b) => a.a - b.a);
+  $("deTitle").textContent = `${DAYS[d]}요일 ${md(day)} 일정`;
+  $("deInfo").textContent = (dateKey(day) in ovrFree) ? "이번 주만 바꾼 일정이야" : "";
+  $("deRevert").hidden = !(dateKey(day) in ovrFree);
+  document.querySelector('input[name=deScope][value=perm]').checked = true;
+  drawDayEdit(); $("dlgDay").showModal();
+}
+function drawDayEdit(){
+  const opts = [...SUBJECTS, "학원", "운동", "저녁", "학교"];
+  $("deList").innerHTML = deList.map((p, i) => `<div class="de-row" data-i="${i}">
+      <input class="field de-s" list="deSubs" value="${esc(p.s)}" maxlength="8" placeholder="과목">
+      <input class="field de-t" type="time" value="${min2hm(p.a)}" data-f="a">
+      <span class="de-dash">–</span>
+      <input class="field de-t" type="time" value="${min2hm(p.b)}" data-f="b">
+      <button type="button" class="x" data-del="${i}" aria-label="지우기">×</button></div>`).join("")
+    + `<datalist id="deSubs">${opts.map(o => `<option value="${o}">`).join("")}</datalist>`
+    || `<div class="empty">일정이 없어. 아래에서 추가해 줘</div>`;
+  const bad = dayProblems();
+  $("deErr").textContent = bad;
+}
+function readDayEdit(){
+  document.querySelectorAll("#deList .de-row").forEach(row => {
+    const p = deList[+row.dataset.i];
+    p.s = row.querySelector(".de-s").value.trim();
+    const [ia, ib] = row.querySelectorAll(".de-t");
+    p.a = hm2min(ia.value); p.b = hm2min(ib.value);
+    if(p.b <= p.a) p.b += 1440;          // 끝이 시작보다 이르면 다음날로
+  });
+}
+function dayProblems(){
+  const l = deList.filter(p => p.s).slice().sort((a, b) => a.a - b.a);
+  for(let i=1; i<l.length; i++) if(l[i].a < l[i-1].b) return `${l[i-1].s}·${l[i].s} 시간이 겹쳐`;
+  if(deList.some(p => !p.s)) return "과목 이름이 빈 칸이 있어";
+  if(deList.some(p => p.b - p.a > 12*60)) return "한 교시가 12시간을 넘을 수 없어";
+  return "";
+}
+$("deList").addEventListener("change", () => { readDayEdit(); $("deErr").textContent = dayProblems(); });
+$("deList").addEventListener("click", e => { const b = e.target.closest("[data-del]"); if(!b) return; readDayEdit(); deList.splice(+b.dataset.del, 1); drawDayEdit(); });
+$("deAdd").onclick = () => {
+  readDayEdit();
+  const last = deList.slice().sort((a, b) => b.b - a.b)[0];
+  const a = last ? last.b + 10 : 19*60;
+  deList.push({id: Math.random().toString(36).slice(2, 8), s: "", a, b: a + 50});
+  drawDayEdit();
+  const ins = document.querySelectorAll("#deList .de-s"); ins[ins.length-1].focus();
+};
+$("deSave").onclick = () => {
+  readDayEdit();
+  const bad = dayProblems(); if(bad){ $("deErr").textContent = bad; return; }
+  const list = deList.filter(p => p.s).sort((a, b) => a.a - b.a);
+  const day = weekDates(studyDay())[deDay];
+  if(document.querySelector('input[name=deScope]:checked').value === "perm"){ free[deDay] = list; delete ovrFree[dateKey(day)]; toast(`매주 ${DAYS[deDay]}요일 일정을 바꿨어`); }
+  else { ovrFree[dateKey(day)] = list; toast(`이번 주 ${DAYS[deDay]}요일만 바꿨어`); }
+  $("dlgDay").close(); save(); render(); scheduleNative();
+};
+$("deRevert").onclick = () => {
+  delete ovrFree[dateKey(weekDates(studyDay())[deDay])];
+  $("dlgDay").close(); save(); render(); scheduleNative(); toast("원래대로 돌렸어");
+};
+$("deCancel").onclick = () => $("dlgDay").close();
 
 /* ============ 보기 전환 ============ */
 $("tabWeek").onclick = () => { view = "week"; render(); };
@@ -385,7 +535,9 @@ function goPane(name){
   if(window.ttOnPane) window.ttOnPane(name);
 }
 function drawSet(){
-  $("vMode").textContent = set.mode === "pomo" ? "뽀모도로" : "50 + 10";
+  $("vMode").textContent = layout() === "free" ? "자유 일정은 정한 시간대로" : set.mode === "pomo" ? "뽀모도로" : "50 + 10";
+  $("vLayout").textContent = LAYOUTS[layout()];
+  document.querySelectorAll("#dlgSet [data-layout]").forEach(b => b.classList.toggle("on", b.dataset.layout === layout()));
   $("vAlarm").textContent = set.alarm ? "켜짐" : "꺼짐";
   document.querySelectorAll("#dlgSet [data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === set.mode));
   $("stOn").checked = set.alarm; $("stStudy").checked = set.study; $("stBreak").checked = set.brk; $("stVib").checked = set.vib;
@@ -398,6 +550,12 @@ $("dlgSet").addEventListener("click", e => {
   const go = e.target.closest("[data-go]"); if(go){ goPane(go.dataset.go); return; }
   if(e.target.closest("[data-back]")){ goPane("main"); return; }
   if(e.target.closest("[data-close]")){ $("dlgSet").close(); return; }
+  const lb = e.target.closest("[data-layout]");
+  if(lb){
+    set.layout = lb.dataset.layout; ensureLayoutData(); scrolledOnce = false;
+    save(); render(); scheduleNative(); drawSet();
+    toast(`시간표 형태: ${LAYOUTS[set.layout]}`); return;
+  }
   const m = e.target.closest("[data-mode]");
   if(m){ set.mode = m.dataset.mode; save(); render(); scheduleNative(); drawSet(); return; }
   const p = e.target.closest("[data-pre]");
@@ -573,18 +731,22 @@ function toast(msg, sticky){
 
 /* ============ 앱(APK)에서 쓰는 연결고리 ============ */
 window.TT = {
-  getData: () => ({base, ovr, set, done, goals, lock: window.ttLockData ? window.ttLockData() : undefined}),
+  getData: () => ({base, ovr, set, done, goals, baseFull, free, ovrFree, lock: window.ttLockData ? window.ttLockData() : undefined}),
   apply(d){                                            // 서버에서 받은 설정 적용
     if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
     if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
     if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
     if(d.done && typeof d.done === "object") done = d.done;
     if(Array.isArray(d.goals)) goals = d.goals;
+    if(Array.isArray(d.baseFull) && d.baseFull.length === FULL_TIMES.length) baseFull = d.baseFull;
+    if(Array.isArray(d.free) && d.free.length === 7) free = d.free;
+    if(d.ovrFree && typeof d.ovrFree === "object") ovrFree = d.ovrFree;
+    store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree);
     if(d.lock && window.ttApplyLock) window.ttApplyLock(d.lock);   // 잠금 설정 (앱: 잠금 켜진 폰은 느슨해지는 변경을 보류)
     store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done); store.set("tt.goals", goals);
     render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },
-  curState, fmt, render, goPane, drawSet, ICON, goalOf: k => goalMap()[k] || null, dateKey, toast, scheduleNative, unlockAudio,
+  curState, fmt, render, goPane, drawSet, ICON, goalOf: k => goalMap()[k] || null, dateKey, layout, toast, scheduleNative, unlockAudio,
   // 잠금용: 기간 안의 공부/휴식 구간 [{t, ms, end, s}]
   phases(fromMs, toMs){
     const today = studyDay();
