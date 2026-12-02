@@ -39,6 +39,8 @@ public class StudyLockPlugin extends Plugin {
         r.put("allowanceMin", LockStore.allowanceMin(getContext()));
         r.put("remainingMs", LockStore.remainingMs(getContext()));
         r.put("owner", OwnerMode.isOwner(getContext()));
+        r.put("usedMs", LockStore.usedMs(getContext()));
+        r.put("usedDay", LockStore.usedDay(getContext()));
         JSArray apps = new JSArray();
         for (String p : LockStore.allowApps(getContext())) apps.put(p);
         r.put("allowApps", apps);
@@ -110,6 +112,14 @@ public class StudyLockPlugin extends Plugin {
         JSObject r = new JSObject();
         r.put("minutes", LockStore.quickPick(getContext()));
         call.resolve(r);
+    }
+
+    @PluginMethod
+    public void mergeUsage(PluginCall call) {
+        Long ms = call.getLong("ms", 0L);
+        LockStore.mergeUsage(getContext(), call.getString("day", ""), ms == null ? 0 : ms);
+        OwnerMode.sync(getContext(), false);
+        call.resolve();
     }
 
     /** 기기 소유자 내려놓기 (JS에서 잠금 켜져 있으면 해제 코드 확인 후 부름) */

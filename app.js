@@ -571,13 +571,14 @@ function toast(msg, sticky){
 
 /* ============ 앱(APK)에서 쓰는 연결고리 ============ */
 window.TT = {
-  getData: () => ({base, ovr, set, done, goals}),
+  getData: () => ({base, ovr, set, done, goals, lock: window.ttLockData ? window.ttLockData() : undefined}),
   apply(d){                                            // 서버에서 받은 설정 적용
     if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
     if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
     if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
     if(d.done && typeof d.done === "object") done = d.done;
     if(Array.isArray(d.goals)) goals = d.goals;
+    if(d.lock && window.ttApplyLock) window.ttApplyLock(d.lock);   // 잠금 설정 (앱: 잠금 켜진 폰은 느슨해지는 변경을 보류)
     store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done); store.set("tt.goals", goals);
     render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },

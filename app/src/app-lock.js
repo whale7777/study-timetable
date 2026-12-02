@@ -9,7 +9,7 @@ const C = window.Capacitor;
 const SL = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.StudyLock;
 const TT = window.TT, sb = window.ttSb;
 const $ = id => document.getElementById(id);
-const PC_URL = "https://whale7777.github.io/study-timetable/unlock.html";
+const PC_URL = "https://whale7777.github.io/study-timetable/unlock/";
 const STEPS = [-10, -5, -1, 1, 5, 10];
 // −10 −5 −1 [값] +1 +5 +10 한 줄
 const stepper = (id, val, unit) => `<div class="stepper" id="${id}">${STEPS.slice(0,3).map(d => `<button type="button" data-step="${d}">−${-d}</button>`).join("")}
@@ -52,7 +52,7 @@ document.body.insertAdjacentHTML("beforeend", `
     <div class="lock-quick" id="lkQuick"></div>
     <details class="lock-code">
       <summary>해제 코드로 이번 교시 풀기</summary>
-      <div class="muted lock-help">다른 기기에서 PyNest 계정으로 로그인하고 <b>해제 코드 받기</b>를 누르면 코드가 나와.<br>PC: ${PC_URL.replace("https://","")}</div>
+      <div class="muted lock-help">해제 코드는 다른 기기의 인터넷 브라우저에서만 받을 수 있어 (앱에선 안 돼).<br>${PC_URL.replace("https://","")}</div>
       <input id="lkCode" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="28자 코드">
       <button type="button" id="lkGo" class="primary">풀기</button>
       <div id="lkErr" class="lock-err"></div>
@@ -80,10 +80,57 @@ document.body.insertAdjacentHTML("beforeend", `
   </form>
 </dialog>`);
 
+/* ---------- 잠금 설정 동기화 (잠금 켜짐 여부·기기 소유자는 폰마다 따로) ---------- */
+let stLoaded = false;
+const changed = () => { if(window.ttOnSave) window.ttOnSave(); };   // 이 폰에서 바꾼 것 → 계정에 올림
+window.ttLockData = () => !stLoaded ? undefined : {
+  allowApps: st.allowApps || [], allowanceMin: st.allowanceMin, quickPick, lockBreak: lockBreak(),
+  usage: {day: st.usedDay, ms: st.usedMs}
+};
+const getPending = () => { try{ return JSON.parse(localStorage.getItem("tt.lockPending") || "null"); }catch{ return null; } };
+const setPending = p => { if(p && Object.keys(p).length) localStorage.setItem("tt.lockPending", JSON.stringify(p)); else localStorage.removeItem("tt.lockPending"); };
+// 다른 기기에서 온 잠금 설정. 이 폰 잠금이 켜져 있으면 조이는 변경만 바로, 느슨하게 하는 변경은 해제 코드 받고 적용
+window.ttApplyLock = async L => {
+  if(!SL || !L) return;
+  let cur; try{ cur = await SL.status(); }catch{ return; }
+  const pend = {};
+  const remote = [...new Set(L.allowApps || [])], local = new Set(cur.allowApps || []);
+  const added = remote.filter(p => !local.has(p));
+  const same = remote.length === local.size && !added.length;
+  if(!same){
+    if(!cur.enabled || !added.length) await SL.setAllowApps({apps: JSON.stringify(remote)});
+    else{
+      const keep = remote.filter(p => local.has(p));
+      if(keep.length !== local.size) await SL.setAllowApps({apps: JSON.stringify(keep)});
+      pend.allowApps = remote;
+    }
+  }
+  if(typeof L.allowanceMin === "number" && L.allowanceMin !== cur.allowanceMin){
+    if(!cur.enabled || L.allowanceMin < cur.allowanceMin) await SL.setAllowance({minutes: L.allowanceMin});
+    else pend.allowanceMin = L.allowanceMin;
+  }
+  if(typeof L.lockBreak === "boolean" && L.lockBreak !== lockBreak()){
+    if(!cur.enabled || L.lockBreak) localStorage.setItem("tt.lockBreak", L.lockBreak ? "1" : "0");
+    else pend.lockBreak = false;
+  }
+  if(L.quickPick > 0){ quickPick = L.quickPick; localStorage.setItem("tt.quickPick", quickPick); SL.quickPick({minutes: quickPick}).catch(()=>{}); }
+  if(L.usage && L.usage.ms) await SL.mergeUsage({day: L.usage.day, ms: L.usage.ms}).catch(()=>{});
+  setPending(pend);
+  pushWindows(); refresh();
+  if(Object.keys(pend).length) TT.toast("다른 기기에서 잠금을 느슨하게 바꿨어. 설정 › 공부 잠금에서 해제 코드로 적용할 수 있어");
+};
+async function applyPending(){
+  const p = getPending(); if(!p) return;
+  if(p.allowApps) await SL.setAllowApps({apps: JSON.stringify(p.allowApps)});
+  if(typeof p.allowanceMin === "number") await SL.setAllowance({minutes: p.allowanceMin});
+  if(p.lockBreak === false) localStorage.setItem("tt.lockBreak", "0");
+  setPending(null); pushWindows(); await refresh(); changed();
+}
+
 /* ---------- 네이티브 상태 ---------- */
 async function refresh(){
   if(!SL) return;
-  try{ st = await SL.status(); }catch{ return; }
+  try{ st = await SL.status(); stLoaded = true; }catch{ return; }
   if(st.lockedUntil > 0) showLock(); else hideLock();
   // 잠깐 해제 중 표시
   const q = st.quickUntil - Date.now();
@@ -125,6 +172,10 @@ async function drawBox(){
   box.innerHTML = `
     <p class="muted">${st.enabled ? "켜져 있어. 공부 교시엔 허용한 앱만 열려. 앱을 더 허용하거나 해제 시간을 늘리려면 해제 코드가 필요해 (줄이는 건 그냥 돼)."
       : "공부 교시에 허용하지 않은 앱을 켜면 차단 화면이 덮이고 소리가 멈춰. 끄려면 다른 기기에서 받은 해제 코드가 필요해."}</p>
+    ${(() => { const p = getPending(); if(!p) return "";
+        const parts = [p.allowApps ? `허용 앱 ${p.allowApps.length}개로` : "", typeof p.allowanceMin === "number" ? `하루 해제 ${p.allowanceMin}분으로` : "", p.lockBreak === false ? "휴식 잠금 끄기" : ""].filter(Boolean);
+        return `<div class="warn"><span>다른 기기에서 바꾼 설정 보류 중: ${parts.join(" · ")}</span></div>
+          <div class="dlg-btns" style="margin:-6px 0 14px"><button type="button" class="txt" id="lkPendNo">무시</button><span class="sp"></span><button type="button" class="ghost" id="lkPendYes">해제 코드로 적용</button></div>`; })()}
     ${st.enabled && !st.serviceOn ? `<div class="warn"><span>접근성 권한이 꺼져 있어서 지금은 안 막혀</span><button type="button" class="txt" id="lkFix">설정 열기</button></div>` : ""}
     <div class="list">
       <button type="button" class="li nav" id="lkApps"><span>잠금 중 쓸 수 있는 앱<small>홈·전화·메시지는 원래 돼</small></span><em>${nApps ? nApps + "개" : "없음"}</em></button>
@@ -141,8 +192,10 @@ async function drawBox(){
     </div>
     <div class="list">
       ${st.enabled ? `<button type="button" class="li act danger" id="lkOff"><span>잠금 끄기<small>해제 코드 필요</small></span></button>` :
-        `<button type="button" class="li act" id="lkOn">공부 잠금 켜기</button>
-         <button type="button" class="li act" id="lkIssue"><span>다른 폰 해제 코드 받기<small>잠긴 폰에 입력할 코드</small></span></button>`}
+        `<button type="button" class="li act" id="lkOn">공부 잠금 켜기</button>`}
+    </div>
+    <p class="muted pad">해제 코드는 다른 기기의 인터넷 브라우저에서만 받을 수 있어: ${PC_URL.replace("https://","")}</p>
+    <div>
     </div>`;
   if($("lkFix")) $("lkFix").onclick = () => SL.openAccessibility();
   $("lkApps").onclick = openApps;
@@ -155,18 +208,19 @@ async function drawBox(){
   };
   $("lkAllowSave").onclick = () => changeAllowance(allowPick);
   $("lkBrk").onchange = e => {
-    if(st.enabled && !e.target.checked){ e.target.checked = true; askCode("휴식 잠금 빼기", false, () => { localStorage.setItem("tt.lockBreak","0"); pushWindows(); drawBox(); }); return; }
-    localStorage.setItem("tt.lockBreak", e.target.checked ? "1" : "0"); pushWindows();
+    if(st.enabled && !e.target.checked){ e.target.checked = true; askCode("휴식 잠금 빼기", false, () => { localStorage.setItem("tt.lockBreak","0"); pushWindows(); changed(); drawBox(); }); return; }
+    localStorage.setItem("tt.lockBreak", e.target.checked ? "1" : "0"); pushWindows(); changed();
   };
   if($("lkOff")) $("lkOff").onclick = () => askCode("공부 잠금 끄기", true, async () => { await SL.setEnabled({enabled:false}); $("dlgSet").close(); TT.toast("공부 잠금 껐어"); refresh(); });
   if($("lkOn")) $("lkOn").onclick = turnOn;
+  if($("lkPendYes")) $("lkPendYes").onclick = () => askCode("다른 기기 설정 적용", false, async () => { await applyPending(); TT.toast("적용했어"); drawBox(); });
+  if($("lkPendNo")) $("lkPendNo").onclick = () => { setPending(null); changed(); drawBox(); };
   if($("lkOwnerHow")) $("lkOwnerHow").onclick = ownerHow;
   if($("lkOwnerOff")) $("lkOwnerOff").onclick = () => {
     const go = async () => { await SL.releaseOwner(); TT.toast("기기 소유자를 내려놨어. 회색 잠금은 꺼졌어"); drawBox(); };
     if(st.enabled) askCode("기기 소유자 내려놓기", false, go);
     else if(confirm("기기 소유자를 내려놓을까? 다시 켜려면 PC 설정을 처음부터 다시 해야 해")) go();
   };
-  if($("lkIssue")) $("lkIssue").onclick = issueCode;
 }
 $("btnSet").addEventListener("click", () => { refresh().then(drawVal); });
 window.ttOnLogin.push(() => refresh());
@@ -174,7 +228,7 @@ window.ttOnLogin.push(() => refresh());
 /* ---------- 하루 잠깐 해제 시간 ---------- */
 let allowPick = null;           // 설정에서 고르는 중인 하루 해제 시간
 async function changeAllowance(min){
-  const apply = async () => { await SL.setAllowance({minutes:min}); allowPick = null; TT.toast(min ? `하루 ${min}분으로 정했어` : "잠깐 해제 안 씀"); drawBox(); };
+  const apply = async () => { await SL.setAllowance({minutes:min}); allowPick = null; await refresh(); changed(); TT.toast(min ? `하루 ${min}분으로 정했어` : "잠깐 해제 안 씀"); drawBox(); };
   if(st.enabled && min > st.allowanceMin){ askCode("해제 시간 늘리기", false, apply); return; }
   apply();
 }
@@ -211,6 +265,7 @@ $("apSave").onclick = () => {
   const added = [...apPicked].some(p => !before.has(p));
   const save = async () => {
     await SL.setAllowApps({apps: JSON.stringify([...apPicked])});
+    await refresh(); changed();
     if($("dlgApps").open) $("dlgApps").close();
     TT.toast(`잠금 중 쓸 수 있는 앱 ${apPicked.size}개`);
     drawBox();
@@ -266,27 +321,9 @@ function ownerHow(){
     [["명령 복사", () => { navigator.clipboard && navigator.clipboard.writeText(OWNER_CMD); TT.toast("복사했어"); }, "ghost"]]);
 }
 
-/* ---------- 해제 코드 받기 (다른 폰용) ---------- */
-async function issueCode(){
-  const {data, error} = await sb.rpc("tt_unlock_issue", {p_device: device});
-  if(error){
-    TT.toast(/same_device/.test(error.message) ? "잠긴 폰에서는 코드를 받을 수 없어. 다른 기기에서 받아" : "코드 받기 실패: " + error.message);
-    return;
-  }
-  const until = Date.now() + 10*60000;
-  cdShow("해제 코드", "잠긴 폰에 그대로 입력해 (대소문자·기호 구분). 10분 동안만 돼.",
-    `<div class="code-big">${esc(data.replace(/(.{4})(?!$)/g, "$1 "))}</div><div class="muted" id="cdLeft"></div>`,
-    [["복사", () => { navigator.clipboard && navigator.clipboard.writeText(data); TT.toast("복사했어"); }, "ghost"]]);
-  const t = setInterval(() => {
-    const left = until - Date.now();
-    if(!$("dlgCode").open || left <= 0){ clearInterval(t); if($("cdLeft")) $("cdLeft").textContent = "만료됐어"; return; }
-    $("cdLeft").textContent = `${Math.floor(left/60000)}분 ${String(Math.floor(left/1000)%60).padStart(2,"0")}초 남음`;
-  }, 500);
-}
-
 /* ---------- 코드 입력 ---------- */
 function askCode(title, off, onOk){
-  cdShow(title, "다른 기기에서 받은 28자 해제 코드를 입력해",
+  cdShow(title, "다른 기기 브라우저에서 받은 28자 해제 코드를 입력해 (" + PC_URL.replace("https://","") + ")",
     `<input id="cdIn" class="code-in" autocomplete="off" autocapitalize="none" spellcheck="false">`,
     [["확인", async () => {
       $("cdErr").textContent = "확인 중…";
@@ -303,7 +340,7 @@ async function verify(code, off){
   return data;
 }
 const errMsg = r => ({len:"코드는 28자야 (띄어쓰기는 빼도 돼)", wrong:"코드가 틀렸어", expired:"코드가 만료됐어. 다시 받아",
-  none:"받은 코드가 없어. 다른 기기에서 먼저 받아", too_many:"5번 틀려서 이 코드는 막혔어. 새로 받아", net:"인터넷 연결을 확인해줘"}[r] || "실패: " + r);
+  none:"받은 코드가 없어. 다른 기기 브라우저에서 먼저 받아", too_many:"5번 틀려서 이 코드는 막혔어. 새로 받아", net:"인터넷 연결을 확인해줘"}[r] || "실패: " + r);
 
 /* ---------- 공용 작은 창 ---------- */
 function cdShow(title, info, body, btns){
@@ -351,17 +388,17 @@ $("lkQuick").addEventListener("click", async e => {
   if(st_){
     const max = Math.max(1, Math.floor(st.remainingMs/60000));
     quickPick = Math.max(1, Math.min(max, quickPick + +st_.dataset.step));
-    localStorage.setItem("tt.quickPick", quickPick); SL.quickPick({minutes: quickPick}).catch(()=>{});
+    localStorage.setItem("tt.quickPick", quickPick); SL.quickPick({minutes: quickPick}).catch(()=>{}); changed();
     $("lqStep").querySelector("[data-val]").textContent = quickPick + "분";
     $("lqGo").textContent = `${quickPick}분 풀기`;
     return;
   }
   if(!e.target.closest("#lqGo")) return;
   const r = await SL.quickUnlock({minutes: quickPick});
-  if(r.ok){ TT.toast(`${quickPick}분 동안 풀었어. 오늘 ${Math.floor(r.remainingMs/60000)}분 남음`); refresh(); }
+  if(r.ok){ TT.toast(`${quickPick}분 동안 풀었어. 오늘 ${Math.floor(r.remainingMs/60000)}분 남음`); await refresh(); changed(); }
   else{ TT.toast("남은 시간이 모자라"); lastQuickMin = -1; refresh(); }
 });
-$("qbRelock").onclick = async () => { await SL.relock(); TT.toast("다시 잠갔어. 안 쓴 시간은 돌려놨어"); refresh(); };
+$("qbRelock").onclick = async () => { await SL.relock(); TT.toast("다시 잠갔어. 안 쓴 시간은 돌려놨어"); await refresh(); changed(); };
 $("lkGo").onclick = async () => {
   $("lkErr").textContent = "확인 중…";
   const r = await verify($("lkCode").value, false);
