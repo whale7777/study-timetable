@@ -36,7 +36,7 @@ document.querySelector("#dlgSet .dlg").insertAdjacentHTML("beforeend", `
     <div id="lkBox"></div>
   </section>`);
 window.ttOnPane = name => { if(name === "lock"){ allowPick = null; drawBox(); } if(name === "main") drawVal(); };
-function drawVal(){ if($("vLock")) $("vLock").textContent = !SL ? "" : st.enabled ? "켜짐" : "꺼짐"; }
+function drawVal(){ if($("vLock")) $("vLock").textContent = !SL ? "" : st.enabled ? (st.owner ? "켜짐 · 회색" : "켜짐") : "꺼짐"; }
 document.querySelector("main").insertAdjacentHTML("afterbegin", `
   <div id="quickBar" class="quick-bar" hidden>
     <span>잠깐 해제 중 · <b id="qbLeft" class="mono"></b> 남음</span>
@@ -133,6 +133,12 @@ async function drawBox(){
         <button type="button" class="primary" id="lkAllowSave" ${allowPick === st.allowanceMin ? "hidden" : ""}>${allowPick}분으로 바꾸기</button></div>
       <label class="li"><span>휴식 시간에도 잠그기</span><input type="checkbox" class="sw" id="lkBrk" ${lockBreak()?"checked":""}></label>
     </div>
+    <div class="list-h">아이콘 회색 잠금</div>
+    <div class="list">
+      ${st.owner ? `<div class="li"><span>켜짐<small>잠금 시간엔 막힌 앱 아이콘이 회색이 되고 안 열려. 잠금을 켜 둔 동안 교시표 앱은 못 지워</small></span></div>
+        <button type="button" class="li act danger" id="lkOwnerOff"><span>기기 소유자 내려놓기<small>${st.enabled ? "해제 코드 필요 · " : ""}회색 잠금을 끄고 앱을 지울 수 있게 돼</small></span></button>`
+      : `<button type="button" class="li nav" id="lkOwnerHow"><span>패밀리 링크처럼 쓰기<small>PC에서 한 번 설정해야 해</small></span><em>꺼짐</em></button>`}
+    </div>
     <div class="list">
       ${st.enabled ? `<button type="button" class="li act danger" id="lkOff"><span>잠금 끄기<small>해제 코드 필요</small></span></button>` :
         `<button type="button" class="li act" id="lkOn">공부 잠금 켜기</button>
@@ -154,6 +160,12 @@ async function drawBox(){
   };
   if($("lkOff")) $("lkOff").onclick = () => askCode("공부 잠금 끄기", true, async () => { await SL.setEnabled({enabled:false}); $("dlgSet").close(); TT.toast("공부 잠금 껐어"); refresh(); });
   if($("lkOn")) $("lkOn").onclick = turnOn;
+  if($("lkOwnerHow")) $("lkOwnerHow").onclick = ownerHow;
+  if($("lkOwnerOff")) $("lkOwnerOff").onclick = () => {
+    const go = async () => { await SL.releaseOwner(); TT.toast("기기 소유자를 내려놨어. 회색 잠금은 꺼졌어"); drawBox(); };
+    if(st.enabled) askCode("기기 소유자 내려놓기", false, go);
+    else if(confirm("기기 소유자를 내려놓을까? 다시 켜려면 PC 설정을 처음부터 다시 해야 해")) go();
+  };
   if($("lkIssue")) $("lkIssue").onclick = issueCode;
 }
 $("btnSet").addEventListener("click", () => { refresh().then(drawVal); });
@@ -237,6 +249,22 @@ document.addEventListener("visibilitychange", async () => {
     if(st.serviceOn){ waitingService = false; if($("dlgCode").open) $("dlgCode").close(); turnOn(); }
   }
 });
+
+/* ---------- 기기 소유자 설정 안내 ---------- */
+const OWNER_CMD = "adb shell dpm set-device-owner com.whale7777.timetable/.AdminReceiver";
+function ownerHow(){
+  cdShow("패밀리 링크처럼 쓰기", "이 앱을 '기기 소유자'로 지정하면 잠금 시간에 막힌 앱이 정지돼서 아이콘이 회색이 돼. PC에서 한 번만 하면 돼.",
+    `<ol class="lk-steps">
+      <li>폰의 <b>모든 계정에서 잠깐 로그아웃</b> (설정 › 계정 및 백업 › 계정 관리: 구글·삼성 등 전부). 계정이 하나라도 있으면 지정이 안 돼</li>
+      <li>보안 폴더나 다른 사용자가 있으면 안 될 수 있어</li>
+      <li>개발자 옵션 › <b>USB 디버깅</b> 켜고 PC에 연결</li>
+      <li>PC 터미널에서 아래 명령 실행 → <b>Success</b> 나오면 성공</li>
+      <li>계정 다시 로그인</li>
+    </ol>
+    <div class="code-big" style="font-size:13px">${OWNER_CMD}</div>
+    <p class="muted">끌 때는 여기서 '기기 소유자 내려놓기'를 눌러야 해. 그 전엔 교시표 앱을 지울 수 없고, 앱이 고장 나면 초기화해야 풀려.</p>`,
+    [["명령 복사", () => { navigator.clipboard && navigator.clipboard.writeText(OWNER_CMD); TT.toast("복사했어"); }, "ghost"]]);
+}
 
 /* ---------- 해제 코드 받기 (다른 폰용) ---------- */
 async function issueCode(){

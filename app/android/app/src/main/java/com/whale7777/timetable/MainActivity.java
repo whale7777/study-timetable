@@ -19,7 +19,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
-    public void onResume() { super.onResume(); visible = true; }
+    public void onResume() { super.onResume(); visible = true; OwnerMode.sync(this, false); }
 
     @Override
     public void onPause() { visible = false; super.onPause(); }
