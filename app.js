@@ -38,8 +38,13 @@ let ovr = store.get("tt.ovr", {});                     // "YYYY-MM-DD|r" -> 과�
 let set = Object.assign({mode:"std", alarm:false, study:true, brk:true, pre:0, vib:true}, store.get("tt.set", {}));
 const APP = !!window.TT_APP;                          // APK 앱에서만 켜지는 기능 (공부 완료 체크 등)
 let done = store.get("tt.done", {});                   // "YYYY-MM-DD|r" -> 1 (그 교시 공부 완료)
+// 교시 목표: 과목별로 순서대로 쌓아 두면 다가오는 그 과목 교시에 하나씩 붙는다
+// [{id, s:과목, t:목표, done:null | "YYYY-MM-DD|r"(끝낸 교시)}]
+let goals = store.get("tt.goals", []);
+if(!Array.isArray(goals)) goals = [];
 const save = () => {
   store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
+  store.set("tt.goals", goals);
   if(window.ttOnSave) window.ttOnSave();               // 앱: 서버 동기화
 };
 
@@ -66,7 +71,8 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
   for(const k of Object.keys(ovr)) if(k.split("|")[0] < cut) delete ovr[k];
   const cut2 = dateKey(addDays(studyDay(), -56));
   for(const k of Object.keys(done)) if(k.split("|")[0] < cut2) delete done[k];
-  store.set("tt.ovr", ovr); store.set("tt.done", done);
+  goals = goals.filter(g => !g.done || g.done.split("|")[0] >= cut2);
+  store.set("tt.ovr", ovr); store.set("tt.done", done); store.set("tt.goals", goals);
 })();
 
 /* ============ 교시 계산 ============ */
@@ -107,6 +113,41 @@ function mergedFixedEnd(day, r){
   return end;
 }
 
+/* ============ 교시 목표 ============ */
+// 칸 키("YYYY-MM-DD|r") -> 목표. 끝낸 목표는 끝낸 칸에 그대로, 남은 목표는
+// 아직 안 끝난 그 과목 교시에 순서대로 붙는다 (지난 교시를 못 하면 자동으로 다음 교시로 밀림)
+function goalMap(){
+  const m = {}, q = {};
+  goals.forEach(g => { if(g.done) m[g.done] = g; else (q[g.s] = q[g.s] || []).push(g); });
+  if(!Object.keys(q).length) return m;
+  const now = Date.now(), today = studyDay();
+  for(let i=-1; i<=35; i++){
+    for(const x of slotsOfDay(addDays(today, i))){
+      if(x.fixed || !q[x.s] || !q[x.s].length) continue;
+      const k = dateKey(x.day)+"|"+x.r;
+      if(m[k] || done[k] || x.ms + 3600000 <= now) continue;
+      m[k] = q[x.s].shift();
+    }
+  }
+  return m;
+}
+function parseGoals(txt){
+  const out = [];
+  for(let line of String(txt).split(/\r?\n/)){
+    line = line.replace(/^\s*(?:[-*•]\s*)?(?:\[[ xX]?\]\s*)?(?:\d+[.)]\s*)?/, "").trim();
+    const i = line.indexOf("|"); if(i < 0) continue;
+    const s = line.slice(0, i).trim(), t = line.slice(i+1).trim();
+    if(s && t && s.length <= 8) out.push({s, t: t.slice(0, 80)});
+  }
+  return out;
+}
+const gid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function slotLabel(k){
+  const [ds, r] = k.split("|"), [y, mo, d] = ds.split("-").map(Number), day = new Date(y, mo-1, d);
+  const x = slotOf(day, +r), real = addDays(day, x ? Math.floor(x.a/1440) : 0);   // 자정 넘은 교시는 실제 날짜로
+  return `${md(real)}(${DAYS[dow(real)]})` + (x ? ` ${fmt(x.a)}` : "");
+}
+
 /* ============ 화면 ============ */
 const $ = id => document.getElementById(id);
 let view = window.innerWidth < 640 ? "day" : "week";
@@ -138,6 +179,7 @@ function curState(){
 function render(){
   const {now, today, cur, next, fixedNow} = curState();
   const wk = weekDates(today), td = dow(today);
+  const gm = goalMap();
 
   $("modeLabel").textContent = set.mode === "pomo" ? "뽀모도로 · 25분 + 5분 × 2" : "기본 · 50분 공부 + 10분 휴식";
   $("weekInfo").textContent = `${md(wk[0])} ~ ${md(wk[6])}`;
@@ -162,6 +204,10 @@ function render(){
     $("nextVal").textContent = next.slot.s;
     $("nextSub").textContent = `${DAYS[next.slot.d]} ${fmt(next.a)} 시작 · ${mins>=60 ? Math.floor(mins/60)+"시간 "+(mins%60)+"분" : mins+"분"} 후`;
   }else{ $("nextVal").textContent = "-"; $("nextSub").textContent = ""; }
+  const curG = cur && gm[dateKey(cur.slot.day)+"|"+cur.slot.r];
+  const nextG = next && gm[dateKey(next.slot.day)+"|"+next.slot.r];
+  $("nowGoal").hidden = !curG; if(curG) $("nowGoal").textContent = `🎯 ${curG.t}${curG.done ? " ✓" : ""}`;
+  $("nextGoal").hidden = !nextG; if(nextG) $("nextGoal").textContent = `🎯 ${nextG.t}`;
 
   $("btnAlarm").className = "alarm-btn" + (set.alarm ? " on" : "");
   $("btnAlarm").textContent = set.alarm ? "🔔 알람 켜짐" : "🔕 알람 꺼짐";
@@ -185,7 +231,8 @@ function render(){
       const isDone = APP && x && !x.fixed && done[dateKey(dt)+"|"+r];
       const cls = [d===td?"today":"", x&&x.fixed?"fixed":"", isCur?"cur":"", isOvr?"ovr":"", isDone?"done":""].join(" ");
       const bg = x ? `style="background:${color(x.s)}"` : "";
-      const inner = x ? `${isDone?"✓ ":""}${esc(x.s)}${x.fixed?"":`<small>${fmt(x.a)}~${fmt(x.b)}</small>`}` : "";
+      const g = x && !x.fixed && gm[dateKey(dt)+"|"+r];
+      const inner = x ? `${isDone?"✓ ":""}${esc(x.s)}${x.fixed?"":`<small>${fmt(x.a)}~${fmt(x.b)}</small>`}${g?`<small class="g ${g.done?'gd':''}">🎯 ${esc(g.t)}</small>`:""}` : "";
       h += `<td class="${cls}" ${bg} data-d="${d}" data-r="${r}"><div class="c">${inner}</div></td>`;
     });
     h += "</tr>";
@@ -205,9 +252,12 @@ function render(){
     const isOvr = (dateKey(day)+"|"+r) in ovr;
     const ph = x.fixed ? "" : (set.mode==="pomo" ? "25+5+25+5" : "50+10");
     const isDone = APP && !x.fixed && done[dateKey(day)+"|"+r];
-    const chk = (APP && !x.fixed) ? `<button type="button" class="chk ${isDone?'on':''}" data-chk="${dateKey(day)}|${r}" aria-label="완료">${isDone?"✓":""}</button>` : "";
-    dh += `<div class="row ${isCur?'cur':''} ${isPast&&!isDone?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${selDay}" data-r="${r}">
-      <span class="tm">${fmt(x.a)}~${fmt(end)}</span><span class="sb" style="background:${color(x.s)}">${esc(x.s)}</span><span class="ph">${ph}</span>${chk}</div>`;
+    const gk = dateKey(day)+"|"+r, g = !x.fixed && gm[gk];
+    const chk = (APP && !x.fixed) ? `<button type="button" class="chk ${isDone?'on':''}" data-chk="${gk}" aria-label="완료">${isDone?"✓":""}</button>`
+              : g ? `<button type="button" class="chk ${g.done?'on':''}" data-goal="${gk}" aria-label="목표 완료">${g.done?"✓":""}</button>` : "";
+    const gl = g ? `<div class="gl ${g.done?'gd':''}">🎯 ${esc(g.t)}</div>` : "";
+    dh += `<div class="row ${isCur?'cur':''} ${isPast&&!isDone&&!(g&&g.done)?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${selDay}" data-r="${r}">
+      <span class="tm">${fmt(x.a)}~${fmt(end)}</span><span class="sb" style="background:${color(x.s)}">${esc(x.s)}</span><span class="ph">${ph}</span>${chk}${gl}</div>`;
   }
   $("dayList").innerHTML = dh || `<div class="muted">이날은 교시가 없어</div>`;
   if(view === "day" && !scrolledOnce){
@@ -275,9 +325,16 @@ $("dlgEdit").addEventListener("close", () => {
 function onCell(e){
   const c = e.target.closest("[data-chk]");
   if(c && APP){
-    const k = c.dataset.chk;
-    if(done[k]) delete done[k]; else done[k] = 1;
+    const k = c.dataset.chk, g = goalMap()[k];
+    if(done[k]){ delete done[k]; if(g && g.done === k) g.done = null; }
+    else { done[k] = 1; if(g && !g.done) g.done = k; }   // 교시 완료 = 그 교시 목표도 완료
     save(); render(); return;
+  }
+  const gc = e.target.closest("[data-goal]");
+  if(gc){
+    const k = gc.dataset.goal, g = goalMap()[k];
+    if(g){ g.done = g.done ? null : k; save(); render(); }
+    return;
   }
   if(!editing) return;
   const el = e.target.closest("[data-r]"); if(!el) return;
@@ -321,6 +378,39 @@ $("stTest").onclick = async () => {
 };
 $("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")){ ovr = {}; save(); render(); scheduleNative(); toast("지웠어"); } };
 $("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")){ base = clone(DEFAULT); ovr = {}; save(); render(); scheduleNative(); toast("처음 시간표로 돌렸어"); } };
+
+/* ============ 목표 창 ============ */
+function drawGoals(){
+  const gm = goalMap(), where = {};
+  for(const [k, g] of Object.entries(gm)) if(!g.done) where[g.id] = k;
+  const subs = [...new Set(goals.map(g => g.s))];
+  $("glList").innerHTML = subs.length ? subs.map(s => {
+    const all = goals.filter(g => g.s === s), left = all.filter(g => !g.done);
+    return `<div class="gl-sub"><b style="background:${color(s)}">${esc(s)}</b> <span class="muted">남은 ${left.length} · 끝낸 ${all.length-left.length}</span></div>` +
+      left.map(g => `<div class="gl-item"><span class="gl-when">${where[g.id] ? slotLabel(where[g.id]) : "교시 없음"}</span><span class="gl-t">${esc(g.t)}</span><button type="button" class="gl-x" data-del="${g.id}" aria-label="지우기">✕</button></div>`).join("");
+  }).join("") : `<div class="muted" style="margin:10px 0">아직 넣은 목표가 없어</div>`;
+}
+$("btnGoal").onclick = () => { drawGoals(); $("dlgGoals").showModal(); };
+$("glList").addEventListener("click", e => {
+  const b = e.target.closest("[data-del]"); if(!b) return;
+  goals = goals.filter(g => g.id !== b.dataset.del); save(); render(); drawGoals();
+});
+$("glPaste").onclick = async () => {
+  try{ $("glIn").value = await navigator.clipboard.readText(); }catch{ toast("붙여넣기가 막혀 있어. 칸을 길게 눌러 붙여넣어 줘"); }
+};
+$("glAdd").onclick = () => {
+  const list = parseGoals($("glIn").value);
+  if(!list.length){ toast("'과목 | 목표' 줄을 못 찾았어"); return; }
+  const subs = [...new Set(list.map(g => g.s))];
+  if(document.querySelector("input[name=glMode]:checked").value === "replace")
+    goals = goals.filter(g => g.done || !subs.includes(g.s));
+  list.forEach(g => goals.push({id: gid(), s: g.s, t: g.t, done: null}));
+  $("glIn").value = ""; save(); render(); drawGoals();
+  toast(subs.map(s => `${s} ${list.filter(g => g.s === s).length}개`).join(", ") + " 넣었어");
+};
+$("glClearDone").onclick = () => {
+  if(confirm("끝낸 목표 기록을 지울까? (남은 목표는 그대로야)")){ goals = goals.filter(g => !g.done); save(); render(); drawGoals(); }
+};
 
 /* ============ 알람 ============ */
 let audioCtx = null;
@@ -438,16 +528,17 @@ function toast(msg, sticky){
 
 /* ============ 앱(APK)에서 쓰는 연결고리 ============ */
 window.TT = {
-  getData: () => ({base, ovr, set, done}),
+  getData: () => ({base, ovr, set, done, goals}),
   apply(d){                                            // 서버에서 받은 설정 적용
     if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
     if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
     if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
     if(d.done && typeof d.done === "object") done = d.done;
-    store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
+    if(Array.isArray(d.goals)) goals = d.goals;
+    store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done); store.set("tt.goals", goals);
     render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },
-  curState, fmt, render, toast, scheduleNative, unlockAudio,
+  curState, fmt, render, goalOf: k => goalMap()[k] || null, dateKey, toast, scheduleNative, unlockAudio,
   // 잠금용: 기간 안의 공부/휴식 구간 [{t, ms, end, s}]
   phases(fromMs, toMs){
     const today = studyDay();

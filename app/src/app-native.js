@@ -42,6 +42,7 @@ document.body.insertAdjacentHTML("beforeend", `
   <button class="focus-x" id="focusX" aria-label="닫기">✕</button>
   <div class="focus-sub" id="fSub"></div>
   <div class="focus-subj" id="fSubj"></div>
+  <div class="focus-goal" id="fGoal"></div>
   <div class="focus-time" id="fTime"></div>
   <div class="focus-bar"><i id="fBar"></i></div>
   <div class="focus-next" id="fNext"></div>
@@ -169,10 +170,13 @@ function drawFocus(){
     const left = Math.max(0, cur.end - now);
     $("fSub").textContent = cur.t === "study" ? "공부 중" : "휴식";
     $("fSubj").textContent = cur.slot.s;
+    const g = TT.goalOf(TT.dateKey(cur.slot.day)+"|"+cur.slot.r);
+    $("fGoal").textContent = g ? `🎯 ${g.t}` : "";
     $("fTime").textContent = `${String(Math.floor(left/60000)).padStart(2,"0")}:${String(Math.floor(left/1000)%60).padStart(2,"0")}`;
     $("fBar").style.width = (100*(now-cur.ms)/(cur.end-cur.ms)).toFixed(1)+"%";
     $("focus").classList.toggle("brk", cur.t !== "study");
   }else{
+    $("fGoal").textContent = "";
     $("fSub").textContent = "지금은 교시가 없어"; $("fSubj").textContent = "자유 시간"; $("fTime").textContent = "--:--"; $("fBar").style.width = "0";
     $("focus").classList.remove("brk");
   }

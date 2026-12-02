@@ -17,6 +17,7 @@
     <div class="muted" id="modeLabel"></div>
   </div>
   <div class="tools">
+    <button id="btnGoal" class="tool icon" title="교시 목표" aria-label="교시 목표">🎯</button>
     <button id="btnEdit" class="tool icon" title="편집" aria-label="편집">✏️</button>
     <button id="btnSet" class="tool icon" title="설정" aria-label="설정">⚙️</button>
   </div>
@@ -29,12 +30,14 @@
       <div class="label">지금</div>
       <div class="val" id="nowVal">-</div>
       <div class="sub" id="nowSub"></div>
+      <div class="goal" id="nowGoal" hidden></div>
       <div class="bar"><i id="nowBar"></i></div>
     </div>
     <div class="now-next">
       <div class="label">다음 공부</div>
       <div class="val small" id="nextVal">-</div>
       <div class="sub" id="nextSub"></div>
+      <div class="goal small" id="nextGoal" hidden></div>
     </div>
   </section>
 
@@ -109,6 +112,30 @@
     <button type="button" id="stClearOnce" class="ghost">이번 주만 바꾼 것 모두 지우기</button>
     <button type="button" id="stReset" class="ghost danger">처음 시간표로 되돌리기</button>
 
+    <div class="dlg-btns"><span class="sp"></span><button value="close" class="primary">닫기</button></div>
+  </form>
+</dialog>
+
+<!-- 교시 목표 -->
+<dialog id="dlgGoals">
+  <form method="dialog" class="dlg">
+    <h2>🎯 교시 목표</h2>
+    <div class="muted">과목마다 목표를 순서대로 넣어 두면 다가오는 그 과목 교시에 하나씩 붙어. 못 끝낸 목표는 다음 교시로 밀려.</div>
+    <div id="glList"></div>
+    <h3>목표 넣기</h3>
+    <div class="muted">한 줄에 하나씩 <b>과목 | 목표</b> (Claude가 짜 준 #교시목표 블록을 그대로 붙여넣으면 돼)</div>
+    <textarea id="glIn" class="gl-in" rows="6" placeholder="물리 | 9장 9-1~9-3 숙제 풀고 채점&#10;물리 | 9장 9-4~9-6 숙제 풀고 채점"></textarea>
+    <fieldset class="scope">
+      <label><input type="radio" name="glMode" value="replace" checked> 그 과목 남은 목표를 이걸로 바꾸기</label>
+      <label><input type="radio" name="glMode" value="append"> 남은 목표 뒤에 이어 붙이기</label>
+    </fieldset>
+    <div class="dlg-btns">
+      <button type="button" id="glPaste" class="ghost">📋 붙여넣기</button>
+      <span class="sp"></span>
+      <button type="button" id="glAdd" class="primary">넣기</button>
+    </div>
+    <h3>정리</h3>
+    <button type="button" id="glClearDone" class="ghost">끝낸 목표 기록 지우기</button>
     <div class="dlg-btns"><span class="sp"></span><button value="close" class="primary">닫기</button></div>
   </form>
 </dialog>

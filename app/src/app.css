@@ -55,3 +55,4 @@ dialog.lock-dlg::backdrop{background:#1d2b3a}
 .lock-code .muted{color:#c9d3dd;margin:8px 0}
 .lock-code input{width:100%;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:16px;padding:10px;border-radius:9px;border:0;margin-bottom:8px}
 .lock-code .lock-err{color:#ffb4a8}
+.focus-goal{font-size:18px;opacity:.9;text-align:center;max-width:90vw;line-height:1.4}
