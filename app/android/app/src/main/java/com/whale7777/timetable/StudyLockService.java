@@ -31,7 +31,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -49,6 +51,27 @@ public class StudyLockService extends AccessibilityService {
             "com.android.contacts", "com.android.phone", "com.android.server.telecom",
             "com.android.emergency", "com.samsung.android.emergency", "com.google.android.apps.safetyhub"
     ));
+    // 홈 화면 아이콘이 없어도 잠금을 풀 수 있는 화면이라 늘 막는 것 (설정·접근성)
+    private static final Set<String> ALWAYS_BLOCK = new HashSet<>(Arrays.asList(
+            "com.android.settings", "com.samsung.android.settings", "com.android.settings.intelligence",
+            "com.samsung.accessibility", "com.samsung.android.accessibility.talkback",
+            "com.google.android.marvin.talkback", "com.samsung.android.lool", "com.samsung.android.sm.devicesecurity"
+    ));
+    /** 홈 화면 아이콘이 있는 앱인지 (없으면 스크린샷 툴바·설치 창·공유 창 같은 시스템 창이라 잠금에서 뺌) */
+    private final Map<String, Boolean> launchable = new HashMap<>();
+    private boolean isLaunchable(String pkg) {
+        Boolean b = launchable.get(pkg);
+        if (b == null) {
+            try { b = getPackageManager().getLaunchIntentForPackage(pkg) != null; } catch (Exception e) { b = true; }
+            launchable.put(pkg, b);
+        }
+        return b;
+    }
+    /** 차단 화면을 걷지도 덮지도 않는 창: 알림창·키보드·아이콘 없는 시스템 창 */
+    private boolean isNeutral(String pkg) {
+        if (ALWAYS_BLOCK.contains(pkg)) return false;
+        return neutral.contains(pkg) || !isLaunchable(pkg);
+    }
     // 알림창·키보드·시스템 창: 이 창이 떴다고 차단 화면을 걷지도 덮지도 않음
     private Set<String> neutral = new HashSet<>(Arrays.asList("com.android.systemui", "android"));
 
@@ -57,7 +80,8 @@ public class StudyLockService extends AccessibilityService {
     private int allowVer = -1;
     private WindowManager wm;
     private View overlay;
-    private TextView ovTime, ovApp, ovLeft, ovLabel;
+    private TextView ovTime, ovApp, ovLeft, ovLabel, ovPick;
+    private Button ovGo;
     private LinearLayout ovQuick;
     private String blockedPkg = null;
     private long lastQuickDraw = -1;
@@ -100,6 +124,7 @@ public class StudyLockService extends AccessibilityService {
             if (imm != null) for (InputMethodInfo i : imm.getEnabledInputMethodList()) n.add(i.getPackageName());
         } catch (Exception ignored) { }
         neutral = n;
+        launchable.clear();
         allow = s;
         allowVer = LockStore.prefs(this).getInt("allowVer", 0);
     }
@@ -112,7 +137,7 @@ public class StudyLockService extends AccessibilityService {
         String p = pkg.toString();
         // 우리 차단 화면이 만든 이벤트는 무시 (교시표 화면이 실제로 떠 있을 때만 허용 처리)
         if (p.equals(getPackageName()) && !MainActivity.visible) return;
-        if (neutral.contains(p)) return;
+        if (isNeutral(p)) return;
         checkForeground(p);
     }
 
@@ -123,9 +148,9 @@ public class StudyLockService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null || root.getPackageName() == null) { updateOverlay(); return; }
             pkg = root.getPackageName().toString();
-            if ((pkg.equals(getPackageName()) && !MainActivity.visible) || neutral.contains(pkg)) { updateOverlay(); return; }
+            if ((pkg.equals(getPackageName()) && !MainActivity.visible) || isNeutral(pkg)) { updateOverlay(); return; }
         }
-        if (allow.contains(pkg) || pkg.equals(getPackageName())) { hideOverlay(); return; }
+        if (!ALWAYS_BLOCK.contains(pkg) && (allow.contains(pkg) || pkg.equals(getPackageName()))) { hideOverlay(); return; }
         showOverlay(pkg);
     }
 
@@ -152,13 +177,16 @@ public class StudyLockService extends AccessibilityService {
 
     private Button button(String s, boolean primary, View.OnClickListener l) {
         Button b = new Button(this);
-        b.setText(s); b.setAllCaps(false); b.setTextSize(16);
-        b.setTextColor(primary ? Color.parseColor("#1D2B3A") : Color.WHITE);
+        b.setText(s); b.setAllCaps(false); b.setTextSize(15);
+        b.setStateListAnimator(null);
+        b.setTextColor(primary ? Color.parseColor("#151515") : Color.WHITE);
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(dp(14));
-        bg.setColor(primary ? Color.WHITE : Color.parseColor("#33FFFFFF"));
+        bg.setCornerRadius(dp(6));
+        if (primary) bg.setColor(Color.WHITE);
+        else { bg.setColor(Color.TRANSPARENT); bg.setStroke(dp(1), Color.parseColor("#40FFFFFF")); }
         b.setBackground(bg);
-        b.setPadding(dp(18), dp(10), dp(18), dp(10));
+        b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(dp(42));
+        b.setPadding(dp(16), dp(8), dp(16), dp(8));
         b.setOnClickListener(l);
         return b;
     }
@@ -176,7 +204,7 @@ public class StudyLockService extends AccessibilityService {
         if (newApp) pauseMedia();
         if (overlay == null) {
             FrameLayout root = new FrameLayout(this);
-            root.setBackgroundColor(Color.parseColor("#F21D2B3A"));
+            root.setBackgroundColor(Color.parseColor("#F5151515"));
             root.setClickable(true);   // 아래 앱으로 터치가 안 넘어가게
 
             LinearLayout col = new LinearLayout(this);
@@ -184,21 +212,21 @@ public class StudyLockService extends AccessibilityService {
             col.setGravity(Gravity.CENTER_HORIZONTAL);
             col.setPadding(dp(24), dp(24), dp(24), dp(24));
 
-            col.addView(text("📵", 52, Color.WHITE, false));
-            col.addView(text("공부 시간이야", 16, Color.parseColor("#C9D3DD"), false));
+            col.addView(text("공부 시간이야", 15, Color.parseColor("#99FFFFFF"), false));
             ovLabel = text("", 30, Color.WHITE, true);
             col.addView(ovLabel);
-            ovTime = text("", 48, Color.WHITE, false);
+            ovTime = text("", 52, Color.WHITE, false);
+            ovTime.setTypeface(Typeface.MONOSPACE);
             col.addView(ovTime);
-            ovApp = text("", 14, Color.parseColor("#C9D3DD"), false);
+            ovApp = text("", 14, Color.parseColor("#99FFFFFF"), false);
             ovApp.setPadding(0, dp(6), 0, dp(18));
             col.addView(ovApp);
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER);
-            Button home = button("🏠 홈으로", true, v -> { hideOverlay(); performGlobalAction(GLOBAL_ACTION_HOME); });
-            Button app = button("📚 교시표", false, v -> {
+            Button home = button("홈으로", true, v -> { hideOverlay(); performGlobalAction(GLOBAL_ACTION_HOME); });
+            Button app = button("교시표 열기", false, v -> {
                 hideOverlay();
                 Intent i = new Intent(this, MainActivity.class);
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -210,12 +238,12 @@ public class StudyLockService extends AccessibilityService {
             row.addView(app, gap);
             col.addView(row);
 
-            ovLeft = text("", 14, Color.parseColor("#C9D3DD"), false);
-            ovLeft.setPadding(0, dp(26), 0, dp(8));
+            ovLeft = text("", 14, Color.parseColor("#99FFFFFF"), false);
+            ovLeft.setPadding(0, dp(30), 0, dp(10));
             col.addView(ovLeft);
             ovQuick = new LinearLayout(this);
-            ovQuick.setOrientation(LinearLayout.HORIZONTAL);
-            ovQuick.setGravity(Gravity.CENTER);
+            ovQuick.setOrientation(LinearLayout.VERTICAL);
+            ovQuick.setGravity(Gravity.CENTER_HORIZONTAL);
             col.addView(ovQuick);
 
             root.addView(col, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER));
@@ -248,30 +276,50 @@ public class StudyLockService extends AccessibilityService {
         if (remMin == lastQuickDraw) return;
         lastQuickDraw = remMin;
         ovQuick.removeAllViews();
+        ovPick = null; ovGo = null;
         if (LockStore.allowanceMin(this) == 0) {
             ovLeft.setText("잠깐 해제는 교시표 설정에서 하루 시간을 정해야 쓸 수 있어");
             return;
         }
         if (remMin < 1) { ovLeft.setText("오늘 잠깐 해제 시간을 다 썼어"); return; }
         ovLeft.setText("잠깐 해제 · 오늘 " + remMin + "분 남음");
-        int[] opts = {5, 10, 15, 30};
-        boolean any = false;
-        for (int m : opts) {
-            if (m > remMin) continue;
-            addQuick(m + "분", m);
-            any = true;
-        }
-        if (!any) addQuick(remMin + "분", (int) remMin);
-    }
 
-    private void addQuick(String label, int minutes) {
-        Button b = button(label, false, v -> {
-            if (LockStore.quickUnlock(this, minutes)) hideOverlay();
+        // -10 -5 -1 [N분] +1 +5 +10 → N분 풀기
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        int[] steps = {-10, -5, -1, 0, 1, 5, 10};
+        for (int st : steps) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.leftMargin = dp(2); lp.rightMargin = dp(2);
+            if (st == 0) {
+                ovPick = text("", 20, Color.WHITE, true);
+                ovPick.setMinWidth(dp(64));
+                row.addView(ovPick, lp);
+                continue;
+            }
+            Button b = button((st > 0 ? "+" : "−") + Math.abs(st), false, v -> setPick(LockStore.quickPick(this) + st));
+            b.setPadding(dp(8), dp(6), dp(8), dp(6));
+            b.setTextSize(13);
+            row.addView(b, lp);
+        }
+        ovQuick.addView(row);
+        ovGo = button("", true, v -> {
+            if (LockStore.quickUnlock(this, LockStore.quickPick(this))) hideOverlay();
             else { lastQuickDraw = -1; updateOverlay(); }
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.leftMargin = dp(4); lp.rightMargin = dp(4);
-        ovQuick.addView(b, lp);
+        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-1, -2);
+        glp.topMargin = dp(12);
+        ovQuick.addView(ovGo, glp);
+        setPick(LockStore.quickPick(this));
+    }
+
+    private void setPick(int m) {
+        int max = (int) (LockStore.remainingMs(this) / 60000);
+        m = Math.max(1, Math.min(Math.max(1, max), m));
+        LockStore.setQuickPick(this, m);
+        if (ovPick != null) ovPick.setText(m + "분");
+        if (ovGo != null) ovGo.setText(m + "분 풀기");
     }
 
     private void hideOverlay() {

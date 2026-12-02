@@ -82,6 +82,28 @@ public class StudyLockPlugin extends Plugin {
         call.resolve(r);
     }
 
+    /** 상태 표시줄 아이콘 색: light=true면 밝은 화면용(어두운 아이콘) */
+    @PluginMethod
+    public void statusBar(PluginCall call) {
+        boolean light = Boolean.TRUE.equals(call.getBoolean("light", true));
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.view.Window w = getActivity().getWindow();
+                androidx.core.view.WindowCompat.getInsetsController(w, w.getDecorView()).setAppearanceLightStatusBars(light);
+            } catch (Exception ignored) { }
+            call.resolve();
+        });
+    }
+
+    @PluginMethod
+    public void quickPick(PluginCall call) {
+        Integer m = call.getInt("minutes", 0);
+        if (m != null && m > 0) LockStore.setQuickPick(getContext(), m);
+        JSObject r = new JSObject();
+        r.put("minutes", LockStore.quickPick(getContext()));
+        call.resolve(r);
+    }
+
     @PluginMethod
     public void relock(PluginCall call) {
         LockStore.relock(getContext());
