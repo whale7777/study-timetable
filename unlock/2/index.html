@@ -46,7 +46,7 @@
 async function showGoals(){
   let list = "";
   try{
-    const {data} = await SB.rpc("tt2_settings_get", {p_ver: 2});
+    const {data} = await SB.rpc("tt2_settings_get", {p_ver: 3});
     const goals = ((data && data.data && data.data.goals) || []).filter(g => !g.done).slice(0, 4);
     list = goals.map(g => `<div><b>${esc(g.s)}</b> ${esc(g.t)}</div>`).join("");
   }catch{}

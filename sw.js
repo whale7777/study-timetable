@@ -1,5 +1,5 @@
 // 오프라인에서도 열리게 앱 파일을 캐시한다 (새 버전은 온라인일 때 자동으로 받아옴)
-const CACHE = "tt-v6";
+const CACHE = "tt-v7";
 const FILES = ["./", "index.html", "style.css", "app.js", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png"];
 
 self.addEventListener("install", e => {
