@@ -581,6 +581,49 @@ $("stTest").onclick = async () => {
 $("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")){ ovr = {}; save(); render(); scheduleNative(); toast("지웠어"); } };
 $("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")){ base = clone(DEFAULT); ovr = {}; save(); render(); scheduleNative(); toast("처음 시간표로 돌렸어"); } };
 
+/* ============ 설정 내보내기 / 불러오기 (기기 잠금 켜짐 여부는 빼고 전부) ============ */
+const BK_FORMAT = "study-timetable-settings";
+function exportData(){
+  const d = TT.getData();
+  if(d.lock) delete d.lock.usage;                         // 오늘 쓴 해제 시간은 기기 기록이라 뺌
+  return {format: BK_FORMAT, version: 1, exported: new Date().toISOString(), data: d};
+}
+$("bkExport").onclick = async () => {
+  const txt = JSON.stringify(exportData(), null, 1);
+  const t = new Date(), name = `교시표-설정-${t.getFullYear()}${pad(t.getMonth()+1)}${pad(t.getDate())}-${pad(t.getHours())}${pad(t.getMinutes())}.json`;
+  const SL = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StudyLock;
+  if(SL){
+    try{ const r = await SL.saveDownload({name, text: txt}); if(r.ok){ toast(`다운로드 폴더에 저장했어: ${name}`); return; } }catch{}
+    try{ await navigator.clipboard.writeText(txt); toast("파일 저장이 안 돼서 클립보드에 복사했어"); }catch{ toast("저장 실패"); }
+    return;
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([txt], {type: "application/json"}));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  toast("내보냈어");
+};
+function importText(txt){
+  let o;
+  try{ o = JSON.parse(txt); }catch{ toast("JSON 형식이 아니야"); return; }
+  if(!o || o.format !== BK_FORMAT || !o.data || typeof o.data !== "object"){ toast("교시표 설정 파일이 아니야"); return; }
+  const when = o.exported ? new Date(o.exported).toLocaleString("ko-KR") : "";
+  if(!confirm(`${when ? when + "에 내보낸 " : ""}설정으로 지금 설정을 덮어쓸까?\n(공부 잠금 켜짐 여부는 그대로. 잠금이 켜져 있으면 잠금을 느슨하게 하는 설정은 보류돼)`)) return;
+  const d = o.data;
+  if(d.lock) delete d.lock.usage;
+  TT.apply(d); save(); render(); scheduleNative(); drawSet();
+  toast("불러왔어");
+}
+$("bkFile").onchange = e => {
+  const f = e.target.files && e.target.files[0]; if(!f) return;
+  if(f.size > 500000){ toast("파일이 너무 커"); e.target.value = ""; return; }
+  const rd = new FileReader();
+  rd.onload = () => { importText(String(rd.result)); e.target.value = ""; };
+  rd.readAsText(f);
+};
+$("bkImport").onclick = () => $("bkFile").click();
+$("bkPasteGo").onclick = () => { const v = $("bkPaste").value.trim(); if(!v){ toast("붙여넣은 내용이 없어"); return; } importText(v); $("bkPaste").value = ""; };
+
 /* ============ 목표 창 ============ */
 function drawGoals(){
   const gm = goalMap(), where = {};

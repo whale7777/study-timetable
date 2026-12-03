@@ -95,6 +95,7 @@
         <button type="button" class="li" data-go="layout"><span>시간표 형태</span><em id="vLayout"></em></button>
         <button type="button" class="li" data-go="mode"><span>교시 방식</span><em id="vMode"></em></button>
         <button type="button" class="li" data-go="alarm"><span>알람</span><em id="vAlarm"></em></button>
+        <button type="button" class="li" data-go="backup"><span>설정 내보내기·불러오기</span><em></em></button>
         <button type="button" class="li" data-go="data"><span>시간표 초기화</span><em></em></button>
       </div>
     </section>
@@ -136,6 +137,19 @@
       <div class="list" id="alarmMore">
         <button type="button" class="li act" id="stTest">알람 테스트</button>
       </div>
+    </section>
+
+    <section class="pane" data-pane="backup" hidden>
+      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>내보내기·불러오기</h2></div>
+      <p class="muted">시간표(세 형태 모두)·이번 주만 바꾼 칸·교시 방식·알람·완료 기록·교시 목표·잠금 설정(허용 앱·해제 시간·휴식 잠금)을 JSON 파일 하나로. 공부 잠금 켜짐 여부는 빠져.</p>
+      <div class="list">
+        <button type="button" class="li act" id="bkExport"><span>내보내기<small>앱: 다운로드 폴더에 저장</small></span></button>
+        <button type="button" class="li act" id="bkImport"><span>파일에서 불러오기</span></button>
+      </div>
+      <input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
+      <div class="list-h">또는 JSON 붙여넣기</div>
+      <textarea id="bkPaste" class="field" rows="4" placeholder='{"format":"study-timetable-settings", ...}'></textarea>
+      <div class="dlg-btns"><span class="sp"></span><button type="button" class="ghost" id="bkPasteGo">붙여넣은 걸로 불러오기</button></div>
     </section>
 
     <section class="pane" data-pane="data" hidden>
