@@ -1,6 +1,6 @@
 "use strict";
 // 서버와 맞춰 쓰는 버전. 서버는 이 숫자보다 낮은 앱 요청을 거부한다 (구 버전 차단)
-const TT_VER = 2; window.TT_VER = TT_VER;
+const TT_VER = 3; window.TT_VER = TT_VER;
 /* ============ 기본 데이터 ============ */
 const DAYS = ["월","화","수","목","금","토","일"];
 const FIXED = ["학원","운동","저녁","학교"];          // 공부가 아닌 고정 일정
@@ -50,6 +50,7 @@ let ovrFree = store.get("tt.ovrFree", {});
 const save = () => {
   store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done);
   store.set("tt.goals", goals); store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree);
+  store.set("tt.subjects", subjects);
   if(window.ttOnSave) window.ttOnSave();               // 앱: 서버 동기화
 };
 
@@ -86,7 +87,20 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
 const LAYOUTS = {school:"학교 시간 비우기", full:"하루 전체 1시간 칸", free:"자유 일정"};
 const FULL_TIMES = Array.from({length:21}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 02시
 const layout = () => LAYOUTS[set.layout] ? set.layout : "school";
-const isStudy = s => !!s && !FIXED.includes(s);
+/* 과목 목록: {n:이름, c:색, k:"study"(공부)|"fixed"(일정), lock:공부 잠금 여부} — 사용자가 추가·수정 */
+const SWATCH = {blue:["#e3ebfa","#2754b8"], orange:["#fbe5dc","#b2431c"], purple:["#efe4f6","#7a3aa0"], green:["#e0f1e6","#25744a"],
+  yellow:["#f5eccb","#8a6a0c"], gray:["#ececec","#4a4a4a"], red:["#fbe1e1","#b4232a"], teal:["#dcf1ef","#1d6f68"],
+  pink:["#fbe3ef","#a3336c"], brown:["#efe6dc","#6e4b2a"], navy:["#e1e5f2","#283a73"], plain:["#f2f2f2","#8a8a8a"]};
+const DEFAULT_SUBJECTS = [
+  {n:"수학",c:"blue",k:"study",lock:true},{n:"물리",c:"orange",k:"study",lock:true},{n:"화학",c:"purple",k:"study",lock:true},
+  {n:"생물",c:"green",k:"study",lock:true},{n:"지구과학",c:"yellow",k:"study",lock:true},{n:"자율",c:"gray",k:"study",lock:true},
+  {n:"학원",c:"plain",k:"fixed",lock:false},{n:"운동",c:"plain",k:"fixed",lock:false},{n:"저녁",c:"plain",k:"fixed",lock:false},{n:"학교",c:"plain",k:"fixed",lock:false}];
+let subjects = store.get("tt.subjects", null);
+if(!Array.isArray(subjects) || !subjects.length) subjects = clone(DEFAULT_SUBJECTS);
+const subj = s => subjects.find(x => x.n === s) || null;
+// 목록에 없는 이름(직접 입력)은 공부·잠금으로 봄. 단 예전 고정 일정 이름은 일정
+const isStudy = s => !!s && (subj(s) ? subj(s).k === "study" : !FIXED.includes(s));
+const locks = s => isStudy(s) && (subj(s) ? subj(s).lock !== false : true);
 
 // 하루 전체 칸 처음값: 평일 낮은 '학교', 저녁·밤은 지금 시간표 그대로, 주말 아침 칸은 9시로
 function defaultFull(){
@@ -377,7 +391,8 @@ function render(){
     cnt[x.s]=(cnt[x.s]||0)+1; total++;
     if(APP ? done[k] : (gm[k] && gm[k].done)){ fin[x.s]=(fin[x.s]||0)+1; totalDone++; }
   }));
-  const names = [...SUBJECTS, ...Object.keys(cnt).filter(s=>!SUBJECTS.includes(s))].filter(s => cnt[s]);
+  const order = subjects.map(x => x.n);
+  const names = [...order, ...Object.keys(cnt).filter(s => !order.includes(s))].filter(s => cnt[s]);
   $("totals").innerHTML = `<div class="tot-h"><span>이번 주</span><b class="mono">${APP ? `${totalDone}/${total}` : total}</b><span>교시</span></div>`
     + `<div class="tot-l">` + names.map(s=>`<span><i class="dot" style="background:${ink(s)}"></i>${esc(s)} <b class="mono">${APP ? `${fin[s]||0}/` : ""}${cnt[s]}</b></span>`).join("") + `</div>`;
 }
@@ -385,9 +400,62 @@ function render(){
 const PALETTE = {수학:["#e3ebfa","#2754b8"],물리:["#fbe5dc","#b2431c"],화학:["#efe4f6","#7a3aa0"],생물:["#e0f1e6","#25744a"],
                  지구과학:["#f5eccb","#8a6a0c"],자율:["#ececec","#4a4a4a"]};
 function hue(s){ let h = 0; for(const ch of s) h = (h*31 + ch.charCodeAt(0)) % 360; return h; }
-function color(s){ return PALETTE[s] ? PALETTE[s][0] : FIXED.includes(s) ? "#f2f2f2" : `hsl(${hue(s)} 55% 92%)`; }
-function ink(s){ return PALETTE[s] ? PALETTE[s][1] : FIXED.includes(s) ? "#8a8a8a" : `hsl(${hue(s)} 50% 35%)`; }
+function color(s){ const x = subj(s); if(x && SWATCH[x.c]) return SWATCH[x.c][0]; return PALETTE[s] ? PALETTE[s][0] : FIXED.includes(s) ? "#f2f2f2" : `hsl(${hue(s)} 55% 92%)`; }
+function ink(s){ const x = subj(s); if(x && SWATCH[x.c]) return SWATCH[x.c][1]; return PALETTE[s] ? PALETTE[s][1] : FIXED.includes(s) ? "#8a8a8a" : `hsl(${hue(s)} 50% 35%)`; }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function applyTimetable(d){
+  if(!d) return;
+  if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
+  if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
+  if(d.set && typeof d.set === "object") set = Object.assign({}, set, d.set);
+  if(Array.isArray(d.baseFull) && d.baseFull.length === FULL_TIMES.length) baseFull = d.baseFull;
+  if(Array.isArray(d.free) && d.free.length === 7) free = d.free;
+  if(d.ovrFree && typeof d.ovrFree === "object") ovrFree = d.ovrFree;
+  if(Array.isArray(d.subjects) && d.subjects.length) subjects = d.subjects;
+}
+const pickTimetable = d => ({base: d.base, ovr: d.ovr, set: d.set, baseFull: d.baseFull, free: d.free, ovrFree: d.ovrFree, subjects: d.subjects});
+
+/* ============ 잠금 중 시간표 고치기: 공부 잠금 시간이 줄면 해제 코드 ============ */
+// 앞으로 8일 동안 잠기는 구간 [[시작ms, 끝ms]] (앱 잠금 서비스가 쓰는 것과 같은 규칙)
+function lockCover(){
+  const now = Date.now(), brk = localStorage.getItem("tt.lockBreak") !== "0";
+  const out = [];
+  TT.phases(now, now + 8*86400000).forEach(p => {
+    if(!locks(p.s) || (p.t !== "study" && !brk)) return;
+    const a = Math.max(p.ms, now), last = out[out.length-1];
+    if(last && a <= last[1] + 1000) last[1] = Math.max(last[1], p.end); else out.push([a, p.end]);
+  });
+  return out;
+}
+// 전에 잠기던 시간 중 1분이라도 안 잠기게 되면 true
+function loosens(before, after){
+  for(const [a, b] of before){
+    let cur = a;
+    for(const [c, d] of after){
+      if(d <= cur || c >= b) continue;
+      if(c - cur >= 60000) return true;       // 이 사이가 안 잠김
+      cur = Math.max(cur, d);
+      if(cur >= b) break;
+    }
+    if(b - cur >= 60000) return true;
+  }
+  return false;
+}
+const TT_STATE = () => JSON.stringify({base, ovr, baseFull, free, ovrFree, set, subjects});
+function restoreState(j){ const o = JSON.parse(j); base = o.base; ovr = o.ovr; baseFull = o.baseFull; free = o.free; ovrFree = o.ovrFree; set = o.set; subjects = o.subjects; }
+const lockOn = () => !!(window.ttLockGuard && window.ttLockGuard.on());
+// mutate(): 상태를 바꾸는 함수 (다시 실행해도 같은 결과여야 함). 잠금 시간이 줄면 되돌리고 코드를 물음
+function guarded(title, mutate, done){
+  const commit = () => { save(); render(); scheduleNative(); if(done) done(); };
+  if(!lockOn()){ mutate(); commit(); return true; }
+  const snap = TT_STATE(), before = lockCover();
+  mutate();
+  if(!loosens(before, lockCover())){ commit(); return true; }
+  restoreState(snap); render();
+  window.ttLockGuard.ask(title + " (공부 잠금 시간이 줄어서 해제 코드 필요)", () => { mutate(); commit(); });
+  return false;
+}
 
 /* ============ 편집 ============ */
 let edTarget = null, edPick = null;
@@ -407,8 +475,8 @@ function openEdit(d, r){
   $("dlgEdit").showModal();
 }
 function drawChips(){
-  const opts = [...SUBJECTS, "학원","운동","저녁", ""];
-  if(edPick && !opts.includes(edPick)) opts.splice(SUBJECTS.length, 0, edPick);
+  const opts = [...subjects.filter(x => x.k === "study").map(x => x.n), ...subjects.filter(x => x.k !== "study").map(x => x.n), ""];
+  if(edPick && !opts.includes(edPick)) opts.unshift(edPick);
   $("edChips").innerHTML = opts.map(s => `<button type="button" data-s="${esc(s)}" class="${s===edPick?'on':''}" style="--f:${s?color(s):'#fff'};--k:${s?ink(s):'var(--sub)'}">${s?esc(s):"비우기"}</button>`).join("");
 }
 $("edChips").addEventListener("click", e => {
@@ -419,14 +487,15 @@ $("edCustom").addEventListener("input", e => { const v = e.target.value.trim(); 
 $("dlgEdit").addEventListener("close", () => {
   const act = $("dlgEdit").returnValue; if(!edTarget) return;
   const {d, r, k} = edTarget;
+  edTarget = null;
   if(act === "save"){
-    const scope = document.querySelector('input[name=scope]:checked').value;
-    const g = gridBase();
-    if(scope === "perm"){ g[r][d] = edPick; delete ovr[k]; }
-    else { if(edPick === g[r][d]) delete ovr[k]; else ovr[k] = edPick; }
-    toast(scope === "perm" ? `매주 ${DAYS[d]} ${gridRows()[r].label} → ${edPick||"빈칸"}` : `이번 주만 → ${edPick||"빈칸"}`);
-  }else if(act === "revert"){ delete ovr[k]; toast("원래대로 돌렸어"); }
-  edTarget = null; save(); render(); scheduleNative();
+    const scope = document.querySelector('input[name=scope]:checked').value, pick = edPick;
+    guarded("시간표 바꾸기", () => {
+      const g = gridBase();
+      if(scope === "perm"){ g[r][d] = pick; delete ovr[k]; }
+      else { if(pick === g[r][d]) delete ovr[k]; else ovr[k] = pick; }
+    }, () => toast(scope === "perm" ? `매주 ${DAYS[d]} ${gridRows()[r].label} → ${pick||"빈칸"}` : `이번 주만 → ${pick||"빈칸"}`));
+  }else if(act === "revert"){ guarded("원래대로 돌리기", () => { delete ovr[k]; }, () => toast("원래대로 돌렸어")); }
 });
 function onCell(e){
   const c = e.target.closest("[data-chk]");
@@ -470,7 +539,7 @@ function openDayEdit(d){
   drawDayEdit(); $("dlgDay").showModal();
 }
 function drawDayEdit(){
-  const opts = [...SUBJECTS, "학원", "운동", "저녁", "학교"];
+  const opts = subjects.map(x => x.n);
   $("deList").innerHTML = deList.map((p, i) => `<div class="de-row" data-i="${i}">
       <input class="field de-s" list="deSubs" value="${esc(p.s)}" maxlength="8" placeholder="과목">
       <input class="field de-t" type="time" value="${min2hm(p.a)}" data-f="a">
@@ -512,14 +581,18 @@ $("deSave").onclick = () => {
   readDayEdit();
   const bad = dayProblems(); if(bad){ $("deErr").textContent = bad; return; }
   const list = deList.filter(p => p.s).sort((a, b) => a.a - b.a);
-  const day = weekDates(studyDay())[deDay];
-  if(document.querySelector('input[name=deScope]:checked').value === "perm"){ free[deDay] = list; delete ovrFree[dateKey(day)]; toast(`매주 ${DAYS[deDay]}요일 일정을 바꿨어`); }
-  else { ovrFree[dateKey(day)] = list; toast(`이번 주 ${DAYS[deDay]}요일만 바꿨어`); }
-  $("dlgDay").close(); save(); render(); scheduleNative();
+  const day = weekDates(studyDay())[deDay], dd = deDay;
+  const perm = document.querySelector('input[name=deScope]:checked').value === "perm";
+  $("dlgDay").close();
+  guarded("일정 바꾸기", () => {
+    if(perm){ free[dd] = clone(list); delete ovrFree[dateKey(day)]; }
+    else ovrFree[dateKey(day)] = clone(list);
+  }, () => toast(perm ? `매주 ${DAYS[dd]}요일 일정을 바꿨어` : `이번 주 ${DAYS[dd]}요일만 바꿨어`));
 };
 $("deRevert").onclick = () => {
-  delete ovrFree[dateKey(weekDates(studyDay())[deDay])];
-  $("dlgDay").close(); save(); render(); scheduleNative(); toast("원래대로 돌렸어");
+  const k = dateKey(weekDates(studyDay())[deDay]);
+  $("dlgDay").close();
+  guarded("원래대로 돌리기", () => { delete ovrFree[k]; }, () => toast("원래대로 돌렸어"));
 };
 $("deCancel").onclick = () => $("dlgDay").close();
 
@@ -537,6 +610,7 @@ function goPane(name){
 function drawSet(){
   $("vMode").textContent = layout() === "free" ? "자유 일정은 정한 시간대로" : set.mode === "pomo" ? "뽀모도로" : "50 + 10";
   $("vLayout").textContent = LAYOUTS[layout()];
+  sbReset();
   document.querySelectorAll("#dlgSet [data-layout]").forEach(b => b.classList.toggle("on", b.dataset.layout === layout()));
   $("vAlarm").textContent = set.alarm ? "켜짐" : "꺼짐";
   document.querySelectorAll("#dlgSet [data-mode]").forEach(b => b.classList.toggle("on", b.dataset.mode === set.mode));
@@ -552,12 +626,12 @@ $("dlgSet").addEventListener("click", e => {
   if(e.target.closest("[data-close]")){ $("dlgSet").close(); return; }
   const lb = e.target.closest("[data-layout]");
   if(lb){
-    set.layout = lb.dataset.layout; ensureLayoutData(); scrolledOnce = false;
-    save(); render(); scheduleNative(); drawSet();
-    toast(`시간표 형태: ${LAYOUTS[set.layout]}`); return;
+    const L = lb.dataset.layout; scrolledOnce = false;
+    guarded("시간표 형태 바꾸기", () => { set.layout = L; ensureLayoutData(); }, () => { drawSet(); toast(`시간표 형태: ${LAYOUTS[L]}`); });
+    drawSet(); return;
   }
   const m = e.target.closest("[data-mode]");
-  if(m){ set.mode = m.dataset.mode; save(); render(); scheduleNative(); drawSet(); return; }
+  if(m){ const M = m.dataset.mode; guarded("교시 방식 바꾸기", () => { set.mode = M; }, drawSet); drawSet(); return; }
   const p = e.target.closest("[data-pre]");
   if(p){ set.pre = +p.dataset.pre; save(); scheduleNative(); drawSet(); }
 });
@@ -578,8 +652,56 @@ $("stTest").onclick = async () => {
     }catch(e){ toast("알림 예약 실패: "+e.message); }
   }else fire("알람 테스트야", true);
 };
-$("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")){ ovr = {}; save(); render(); scheduleNative(); toast("지웠어"); } };
-$("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")){ base = clone(DEFAULT); ovr = {}; save(); render(); scheduleNative(); toast("처음 시간표로 돌렸어"); } };
+$("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")) guarded("이번 주만 바꾼 칸 지우기", () => { ovr = {}; ovrFree = {}; }, () => toast("지웠어")); };
+$("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")) guarded("처음 시간표로 되돌리기", () => { base = clone(DEFAULT); ovr = {}; baseFull = null; free = null; ovrFree = {}; ensureLayoutData(); }, () => toast("처음 시간표로 돌렸어")); };
+
+/* ============ 과목 관리 ============ */
+let sbEdit = null, sbKind = "study", sbColor = "blue";
+function drawSubjects(){
+  $("vSubj").textContent = `${subjects.length}개`;
+  $("sbList").innerHTML = subjects.map((x, i) => `<div class="li sb-row" data-i="${i}">
+      <i class="sb-dot" style="background:${SWATCH[x.c] ? SWATCH[x.c][0] : color(x.n)};border-color:${ink(x.n)}"></i>
+      <span class="sb-n">${esc(x.n)}<small>${x.k === "study" ? (x.lock !== false ? "공부 · 잠금" : "공부 · 잠금 안 함") : "일정"}</small></span>
+      <button type="button" class="txt" data-sbedit="${i}">수정</button>
+      <button type="button" class="x" data-sbdel="${i}" aria-label="지우기">×</button></div>`).join("");
+  $("sbColors").innerHTML = Object.keys(SWATCH).map(c => `<button type="button" class="${c === sbColor ? "on" : ""}" data-c="${c}" style="background:${SWATCH[c][0]};color:${SWATCH[c][1]}" aria-label="${c}">가</button>`).join("");
+  document.querySelectorAll("#sbKind [data-k]").forEach(b => b.classList.toggle("on", b.dataset.k === sbKind));
+  $("sbLockRow").hidden = sbKind !== "study";
+  $("sbFormH").textContent = sbEdit ? `${sbEdit} 수정` : "과목 추가";
+  $("sbSave").textContent = sbEdit ? "저장" : "추가";
+  $("sbCancel").hidden = !sbEdit;
+  $("sbName").disabled = !!sbEdit;
+}
+function sbReset(){ sbEdit = null; sbKind = "study"; sbColor = "blue"; $("sbName").value = ""; $("sbLock").checked = true; drawSubjects(); }
+$("sbList").addEventListener("click", e => {
+  const ed = e.target.closest("[data-sbedit]");
+  if(ed){
+    const x = subjects[+ed.dataset.sbedit];
+    sbEdit = x.n; sbKind = x.k; sbColor = SWATCH[x.c] ? x.c : "blue";
+    $("sbName").value = x.n; $("sbLock").checked = x.lock !== false; drawSubjects();
+    $("sbName").scrollIntoView({block:"center"}); return;
+  }
+  const del = e.target.closest("[data-sbdel]");
+  if(del){
+    const x = subjects[+del.dataset.sbdel];
+    if(!confirm(`${x.n} 과목을 목록에서 지울까? (시간표에 이미 넣은 칸은 그대로 남아)`)) return;
+    guarded("과목 지우기", () => { subjects = subjects.filter(y => y.n !== x.n); }, () => { sbReset(); toast(`${x.n} 지웠어`); });
+  }
+});
+$("sbKind").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if(b){ sbKind = b.dataset.k; drawSubjects(); } });
+$("sbColors").addEventListener("click", e => { const b = e.target.closest("[data-c]"); if(b){ sbColor = b.dataset.c; drawSubjects(); } });
+$("sbCancel").onclick = sbReset;
+$("sbSave").onclick = () => {
+  const n = sbEdit || $("sbName").value.trim();
+  if(!n){ toast("과목 이름을 넣어 줘"); return; }
+  if(!sbEdit && subj(n)){ toast("이미 있는 과목이야"); return; }
+  const item = {n, c: sbColor, k: sbKind, lock: sbKind === "study" && $("sbLock").checked};
+  guarded(sbEdit ? "과목 바꾸기" : "과목 추가", () => {
+    const i = subjects.findIndex(y => y.n === n);
+    if(i >= 0) subjects[i] = Object.assign({}, item); else subjects.push(Object.assign({}, item));
+  }, () => { toast(sbEdit ? `${n} 바꿨어` : `${n} 추가했어`); sbReset(); });
+};
+window.addEventListener("load", () => {});
 
 /* ============ 설정 내보내기 / 불러오기 (기기 잠금 켜짐 여부는 빼고 전부) ============ */
 const BK_FORMAT = "study-timetable-settings";
@@ -611,8 +733,7 @@ function importText(txt){
   if(!confirm(`${when ? when + "에 내보낸 " : ""}설정으로 지금 설정을 덮어쓸까?\n(공부 잠금 켜짐 여부는 그대로. 잠금이 켜져 있으면 잠금을 느슨하게 하는 설정은 보류돼)`)) return;
   const d = o.data;
   if(d.lock) delete d.lock.usage;
-  TT.apply(d); save(); render(); scheduleNative(); drawSet();
-  toast("불러왔어");
+  guarded("설정 불러오기", () => applyTimetable(d), () => { TT.apply(Object.assign({}, d, {base:undefined, ovr:undefined, baseFull:undefined, free:undefined, ovrFree:undefined, set:undefined, subjects:undefined}), true); drawSet(); toast("불러왔어"); });
 }
 $("bkFile").onchange = e => {
   const f = e.target.files && e.target.files[0]; if(!f) return;
@@ -774,22 +895,32 @@ function toast(msg, sticky){
 
 /* ============ 앱(APK)에서 쓰는 연결고리 ============ */
 window.TT = {
-  getData: () => ({base, ovr, set, done, goals, baseFull, free, ovrFree, lock: window.ttLockData ? window.ttLockData() : undefined}),
-  apply(d){                                            // 서버에서 받은 설정 적용
-    if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
-    if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
-    if(d.set && typeof d.set === "object") set = Object.assign(set, d.set);
+  getData: () => ({base, ovr, set, done, goals, baseFull, free, ovrFree, subjects, lock: window.ttLockData ? window.ttLockData() : undefined}),
+  apply(d, noGuard){                                   // 서버에서 받은 설정 적용
+    // 시간표 부분: 잠금 켜진 폰에서 잠금 시간이 줄어드는 변경이면 보류 (해제 코드로 적용)
+    if(!noGuard && lockOn()){
+      const snap = TT_STATE(), before = lockCover();
+      applyTimetable(d);
+      if(loosens(before, lockCover())){
+        restoreState(snap);
+        localStorage.setItem("tt.ttPending", JSON.stringify(pickTimetable(d)));
+        if(window.ttOnSave) window.ttOnSave();               // 이 폰 시간표를 다시 올림
+        toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 보류했어 (설정 › 공부 잠금)");
+      }
+    }else applyTimetable(d);
     if(d.done && typeof d.done === "object") done = d.done;
     if(Array.isArray(d.goals)) goals = d.goals;
-    if(Array.isArray(d.baseFull) && d.baseFull.length === FULL_TIMES.length) baseFull = d.baseFull;
-    if(Array.isArray(d.free) && d.free.length === 7) free = d.free;
-    if(d.ovrFree && typeof d.ovrFree === "object") ovrFree = d.ovrFree;
-    store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree);
+    store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree); store.set("tt.subjects", subjects);
     if(d.lock && window.ttApplyLock) window.ttApplyLock(d.lock);   // 잠금 설정 (앱: 잠금 켜진 폰은 느슨해지는 변경을 보류)
     store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done); store.set("tt.goals", goals);
     render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },
   curState, fmt, render, goPane, drawSet, ICON, goalOf: k => goalMap()[k] || null, dateKey, layout, toast, scheduleNative, unlockAudio,
+  locks: s => locks(s),
+  // 보류된 시간표(다른 기기에서 잠금을 줄이는 변경)를 적용 — 해제 코드 확인 뒤 부름
+  applyPendingTimetable(){ const p = JSON.parse(localStorage.getItem("tt.ttPending") || "null"); if(p){ applyTimetable(p); localStorage.removeItem("tt.ttPending"); save(); render(); scheduleNative(); } },
+  dropPendingTimetable(){ localStorage.removeItem("tt.ttPending"); },
+  hasPendingTimetable: () => !!localStorage.getItem("tt.ttPending"),
   // 잠금용: 기간 안의 공부/휴식 구간 [{t, ms, end, s}]
   phases(fromMs, toMs){
     const today = studyDay();

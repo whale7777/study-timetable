@@ -215,3 +215,13 @@ body.editing .fw-col{cursor:pointer}
 .de-dash{text-align:center;color:var(--sub)}
 .wide-add{display:block;width:100%;margin-top:10px}
 .err{color:#c4321a;font-size:13px;min-height:18px;margin-top:6px}
+
+/* 과목 */
+.sb-row{gap:10px}
+.sb-dot{flex:none;width:18px;height:18px;border-radius:4px;border:1.5px solid}
+.sb-n{flex:1;min-width:0}
+.swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-top:12px}
+.swatches button{height:38px;border:0;border-radius:6px;font-weight:600;font-size:14px}
+.swatches button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
+.dlg .seg.wide#sbKind{margin-top:10px}
+.li .txt{font-size:14px;padding:6px 4px}
