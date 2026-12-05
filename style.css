@@ -244,3 +244,8 @@ body.editing .fw-col{cursor:pointer}
 .fc-preview.light{background:#fff;color:#151515;border:1px solid var(--line)}
 .fc-preview .fc-s{display:block;font-size:14px;opacity:.7}
 .fc-preview .fc-t{display:block;font-family:var(--focus-font,'IBM Plex Mono'),monospace;font-weight:500;font-size:calc(var(--focus-size,84px) * .6);line-height:1.1}
+
+.hold-red{position:relative;overflow:hidden;display:block;width:100%;margin-top:12px;border:1.5px solid #c4321a;color:#c4321a;background:#fff;border-radius:6px;padding:14px;font:inherit;font-weight:600;font-size:15px;touch-action:none;user-select:none;-webkit-user-select:none}
+.hold-red:disabled{border-color:var(--line);color:var(--faint)}
+.hold-red i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(196,50,26,.14)}
+.hold-red span{position:relative}

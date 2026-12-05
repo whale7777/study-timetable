@@ -185,6 +185,10 @@
         <button type="button" class="li act" id="bkImport"><span>파일에서 불러오기</span></button>
       </div>
       <input type="file" id="bkFile" accept=".json,application/json,text/plain" hidden>
+      <div id="histBox" hidden>
+        <div class="list-h">이전 버전으로 되돌리기 (계정에 자동 보관, 최근 60개)</div>
+        <div class="list" id="histList"><div class="li muted">불러오는 중…</div></div>
+      </div>
       <div class="list-h">또는 JSON 붙여넣기</div>
       <textarea id="bkPaste" class="field" rows="4" placeholder='{"format":"study-timetable-settings", ...}'></textarea>
       <div class="dlg-btns"><span class="sp"></span><button type="button" class="ghost" id="bkPasteGo">붙여넣은 걸로 불러오기</button></div>
@@ -218,6 +222,17 @@
       <span class="sp"></span>
       <button type="button" class="primary" id="deSave">저장</button>
     </div>
+  </div>
+</dialog>
+
+<!-- 위험한 동작 확인: '초기화' 입력 + 5초 누르기 -->
+<dialog id="dlgDanger" class="sheet">
+  <div class="dlg">
+    <div class="sh-head"><h2 id="dgTitle">초기화</h2><button type="button" class="txt" id="dgCancel">취소</button></div>
+    <p class="muted" id="dgInfo"></p>
+    <p class="muted">계속하려면 아래 칸에 <b>초기화</b>를 입력하고, 빨간 버튼을 <b>5초 동안</b> 누르고 있어.</p>
+    <input id="dgWord" class="field" autocomplete="off" placeholder="초기화">
+    <button type="button" class="hold-red" id="dgHold" disabled><i id="dgBar"></i><span>5초 동안 눌러서 초기화</span></button>
   </div>
 </dialog>
 

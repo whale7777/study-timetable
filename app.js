@@ -607,6 +607,7 @@ $("dayBtns").addEventListener("click", e => { const b = e.target.closest("button
 
 /* ============ 설정 (목록 → 항목별 화면) ============ */
 function goPane(name){
+  if(name === "backup") setTimeout(drawHistory, 0);
   document.querySelectorAll("#dlgSet .pane").forEach(p => { p.hidden = p.dataset.pane !== name; });
   drawSet();
   if(window.ttOnPane) window.ttOnPane(name);
@@ -618,6 +619,7 @@ function drawSet(){
   $("rowFocus").hidden = !APP;
   $("vFocus").textContent = (FOCUS_FONTS[set.focusFont] || FOCUS_FONTS.plex).l.replace(/ \(.*\)/, "");
   drawMotto(); drawFocusSet();
+  if(!$("dlgSet").querySelector('[data-pane="backup"]').hidden) drawHistory();
   sbReset();
   document.querySelectorAll("#dlgSet [data-layout]").forEach(b => b.classList.toggle("on", b.dataset.layout === layout()));
   $("vAlarm").textContent = set.alarm ? "켜짐" : "꺼짐";
@@ -660,8 +662,25 @@ $("stTest").onclick = async () => {
     }catch(e){ toast("알림 예약 실패: "+e.message); }
   }else fire("알람 테스트야", true);
 };
-$("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")) guarded("이번 주만 바꾼 칸 지우기", () => { ovr = {}; ovrFree = {}; }, () => toast("지웠어")); };
-$("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")) guarded("처음 시간표로 되돌리기", () => { base = clone(DEFAULT); ovr = {}; baseFull = null; free = null; ovrFree = {}; ensureLayoutData(); }, () => toast("처음 시간표로 돌렸어")); };
+/* 위험한 동작: '초기화' 입력 + 5초 누르기 */
+function dangerConfirm(title, info, onOk){
+  $("dgTitle").textContent = title; $("dgInfo").textContent = info; $("dgWord").value = ""; $("dgHold").disabled = true; $("dgBar").style.width = "0";
+  $("dlgDanger").showModal();
+  let t0 = 0, raf = 0;
+  const stop = () => { cancelAnimationFrame(raf); $("dgBar").style.width = "0"; };
+  const tick = () => {
+    const p = Math.min(1, (Date.now() - t0) / 5000); $("dgBar").style.width = (p*100) + "%";
+    if(p >= 1){ stop(); $("dlgDanger").close(); onOk(); } else raf = requestAnimationFrame(tick);
+  };
+  $("dgWord").oninput = () => { $("dgHold").disabled = $("dgWord").value.trim() !== "초기화"; };
+  $("dgHold").onpointerdown = e => { if($("dgHold").disabled) return; e.preventDefault(); t0 = Date.now(); raf = requestAnimationFrame(tick); };
+  ["onpointerup", "onpointerleave", "onpointercancel"].forEach(k => $("dgHold")[k] = stop);
+  $("dgCancel").onclick = () => { stop(); $("dlgDanger").close(); };
+}
+$("stClearOnce").onclick = () => dangerConfirm("이번 주만 바꾼 칸 지우기", "이번 주만 바꾼 칸이 전부 원래대로 돌아가.",
+  () => guarded("이번 주만 바꾼 칸 지우기", () => { ovr = {}; ovrFree = {}; }, () => toast("지웠어")));
+$("stReset").onclick = () => dangerConfirm("처음 시간표로 되돌리기", "세 형태의 시간표, 매주 바꾼 것, 이번 주만 바꾼 것이 모두 처음 상태로 돌아가. 목표·과목·설정은 그대로야.",
+  () => guarded("처음 시간표로 되돌리기", () => { base = clone(DEFAULT); ovr = {}; baseFull = null; free = null; ovrFree = {}; ensureLayoutData(); }, () => toast("처음 시간표로 돌렸어. 실수였으면 설정 › 내보내기·불러오기에서 이전 버전으로 되돌릴 수 있어")));
 
 /* ============ 다짐 문구 · D-day · 집중 화면 글꼴 ============ */
 const FOCUS_FONTS = {
@@ -819,6 +838,22 @@ $("bkFile").onchange = e => {
   rd.readAsText(f);
 };
 $("bkImport").onclick = () => $("bkFile").click();
+// 계정에 자동 보관된 이전 버전 (앱에서 로그인했을 때)
+async function drawHistory(){
+  $("histBox").hidden = !window.ttHistory;
+  if(!window.ttHistory) return;
+  const list = await window.ttHistory();
+  if(!list){ $("histList").innerHTML = `<div class="li muted">로그인하면 보여</div>`; return; }
+  const L = {school:"학교 시간 비우기", full:"하루 전체", free:"자유 일정"};
+  $("histList").innerHTML = list.slice(0, 30).map(h => `<div class="li"><span>${new Date(h.at).toLocaleString("ko-KR", {month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit"})}<small>${L[h.layout] || h.layout} · 목표 ${h.goals}개</small></span><button type="button" class="txt" data-hist="${h.id}">되돌리기</button></div>`).join("")
+    || `<div class="li muted">아직 보관된 버전이 없어 (바뀔 때마다 쌓여)</div>`;
+}
+$("histList").addEventListener("click", async e => {
+  const b = e.target.closest("[data-hist]"); if(!b) return;
+  const d = await window.ttHistoryGet(+b.dataset.hist);
+  if(!d){ toast("불러오기 실패"); return; }
+  importText(JSON.stringify({format: BK_FORMAT, version: 1, exported: null, data: d}));
+});
 $("bkPasteGo").onclick = () => { const v = $("bkPaste").value.trim(); if(!v){ toast("붙여넣은 내용이 없어"); return; } importText(v); $("bkPaste").value = ""; };
 
 /* ============ 목표 창 ============ */
@@ -850,9 +885,8 @@ $("glAdd").onclick = () => {
   $("glIn").value = ""; save(); render(); drawGoals();
   toast(subs.map(s => `${s} ${list.filter(g => g.s === s).length}개`).join(", ") + " 넣었어");
 };
-$("glClearDone").onclick = () => {
-  if(confirm("끝낸 목표 기록을 지울까? (남은 목표는 그대로야)")){ goals = goals.filter(g => !g.done); save(); render(); drawGoals(); }
-};
+$("glClearDone").onclick = () => dangerConfirm("끝낸 목표 기록 지우기", "끝낸 목표 기록이 지워져. 남은 목표는 그대로야.",
+  () => { goals = goals.filter(g => !g.done); save(); render(); drawGoals(); });
 // 창 바깥(어두운 부분) 누르면 닫기
 document.querySelectorAll("dialog.sheet").forEach(d => d.addEventListener("click", e => { if(e.target === d) d.close(); }));
 /* ============ 알람 ============ */
