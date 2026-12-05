@@ -617,7 +617,7 @@ function drawSet(){
   $("vLayout").textContent = LAYOUTS[layout()];
   $("vMotto").textContent = [(set.motto || "").trim() ? "문구" : "", ddays().length ? `D-day ${ddays().length}` : ""].filter(Boolean).join(" · ");
   $("rowFocus").hidden = !APP;
-  $("vFocus").textContent = (FOCUS_FONTS[set.focusFont] || FOCUS_FONTS.plex).l.replace(/ \(.*\)/, "");
+  $("vFocus").textContent = FONTS[fcfg().font].l.replace(/ \(.*\)/, "") + ` · ${fcfg().size}%`;
   drawMotto(); drawFocusSet();
   if(!$("dlgSet").querySelector('[data-pane="backup"]').hidden) drawHistory();
   sbReset();
@@ -683,32 +683,99 @@ $("stReset").onclick = () => dangerConfirm("처음 시간표로 되돌리기", "
   () => guarded("처음 시간표로 되돌리기", () => { base = clone(DEFAULT); ovr = {}; baseFull = null; free = null; ovrFree = {}; ensureLayoutData(); }, () => toast("처음 시간표로 돌렸어. 실수였으면 설정 › 내보내기·불러오기에서 이전 버전으로 되돌릴 수 있어")));
 
 /* ============ 다짐 문구 · D-day · 집중 화면 글꼴 ============ */
-const FOCUS_FONTS = {
-  plex:{l:"IBM Plex Mono (기본)", f:"'IBM Plex Mono', monospace", g:null},
-  roboto:{l:"Roboto Mono", f:"'Roboto Mono', monospace", g:"Roboto+Mono:wght@400"},
-  jet:{l:"JetBrains Mono", f:"'JetBrains Mono', monospace", g:"JetBrains+Mono:wght@400"},
-  orbit:{l:"Orbitron (디지털 시계)", f:"'Orbitron', sans-serif", g:"Orbitron:wght@500"},
-  bhs:{l:"검은고딕", f:"'Black Han Sans', sans-serif", g:"Black+Han+Sans"},
-  dohyeon:{l:"도현", f:"'Do Hyeon', sans-serif", g:"Do+Hyeon"},
-  gowun:{l:"고운바탕", f:"'Gowun Batang', serif", g:"Gowun+Batang:wght@700"},
-  system:{l:"폰 기본 글꼴", f:"system-ui, sans-serif", g:null},
+// 집중 화면 글꼴: 타이머용(숫자) / 과목·글씨용(한글)
+const FONTS = {
+  plex:{l:"IBM Plex Mono", f:"'IBM Plex Mono', monospace", g:null},
+  roboto:{l:"Roboto Mono", f:"'Roboto Mono', monospace", g:"Roboto+Mono:wght@300..700"},
+  jet:{l:"JetBrains Mono", f:"'JetBrains Mono', monospace", g:"JetBrains+Mono:wght@300..800"},
+  space:{l:"Space Mono", f:"'Space Mono', monospace", g:"Space+Mono:wght@400;700"},
+  share:{l:"Share Tech Mono", f:"'Share Tech Mono', monospace", g:"Share+Tech+Mono"},
+  vt:{l:"VT323 (픽셀)", f:"'VT323', monospace", g:"VT323"},
+  press:{l:"Press Start (게임)", f:"'Press Start 2P', monospace", g:"Press+Start+2P"},
+  orbit:{l:"Orbitron (디지털)", f:"'Orbitron', sans-serif", g:"Orbitron:wght@400..900"},
+  oswald:{l:"Oswald", f:"'Oswald', sans-serif", g:"Oswald:wght@300..700"},
+  bebas:{l:"Bebas Neue", f:"'Bebas Neue', sans-serif", g:"Bebas+Neue"},
+  anton:{l:"Anton", f:"'Anton', sans-serif", g:"Anton"},
+  archivo:{l:"Archivo Black", f:"'Archivo Black', sans-serif", g:"Archivo+Black"},
+  inter:{l:"Inter Tight", f:"'Inter Tight', sans-serif", g:"Inter+Tight:wght@200..900"},
+  playfair:{l:"Playfair (세리프)", f:"'Playfair Display', serif", g:"Playfair+Display:wght@400..900"},
+  sansKR:{l:"Plex Sans KR", f:"'IBM Plex Sans KR', sans-serif", g:null, kr:true},
+  bhs:{l:"검은고딕", f:"'Black Han Sans', sans-serif", g:"Black+Han+Sans", kr:true},
+  dohyeon:{l:"도현", f:"'Do Hyeon', sans-serif", g:"Do+Hyeon", kr:true},
+  jua:{l:"주아", f:"'Jua', sans-serif", g:"Jua", kr:true},
+  gugi:{l:"구기", f:"'Gugi', sans-serif", g:"Gugi", kr:true},
+  gowun:{l:"고운바탕", f:"'Gowun Batang', serif", g:"Gowun+Batang:wght@400;700", kr:true},
+  notoserif:{l:"본명조", f:"'Noto Serif KR', serif", g:"Noto+Serif+KR:wght@300..900", kr:true},
+  nanumm:{l:"나눔명조", f:"'Nanum Myeongjo', serif", g:"Nanum+Myeongjo:wght@400;700;800", kr:true},
+  gaegu:{l:"개구 (손글씨)", f:"'Gaegu', cursive", g:"Gaegu:wght@400;700", kr:true},
+  pen:{l:"나눔펜 (손글씨)", f:"'Nanum Pen Script', cursive", g:"Nanum+Pen+Script", kr:true},
+  system:{l:"폰 기본", f:"system-ui, sans-serif", g:null, kr:true},
 };
-const FOCUS_SIZE = {m:"min(84px, 21vw)", l:"min(108px, 26vw)", xl:"min(136px, 30vw)"};
+const FOCUS_DEF = {font:"plex", subFont:"sansKR", size:22, weight:500, track:0, fmt:"left", secs:true,
+  bg:"#151515", fg:"#ffffff", accent:"#e1401f", barH:3,
+  show:{label:true, subj:true, goal:true, bar:true, next:true, dday:true, motto:true, clock:false}};
+const FOCUS_PRESETS = [
+  {n:"검정", bg:"#151515", fg:"#ffffff", accent:"#e1401f"}, {n:"흰색", bg:"#ffffff", fg:"#151515", accent:"#e1401f"},
+  {n:"남색", bg:"#14213d", fg:"#f1f1f1", accent:"#fca311"}, {n:"칠판", bg:"#1f3b2d", fg:"#f2efe4", accent:"#f2efe4"},
+  {n:"종이", bg:"#f4efe3", fg:"#2b2620", accent:"#a0522d"}, {n:"진회색", bg:"#2a2a2e", fg:"#e8e8ea", accent:"#6aa8ff"},
+  {n:"자정", bg:"#000000", fg:"#d0d0d0", accent:"#ffffff"}, {n:"버건디", bg:"#3b0d16", fg:"#f6e7ea", accent:"#ffb4c0"},
+];
+function fcfg(){
+  const f = Object.assign({}, FOCUS_DEF, set.focus || {});
+  f.show = Object.assign({}, FOCUS_DEF.show, (set.focus && set.focus.show) || {});
+  // 예전 설정(글꼴·크기·밝게) 옮기기
+  if(!set.focus){
+    if(set.focusFont && FONTS[set.focusFont]) f.font = set.focusFont;
+    if(set.focusSize) f.size = {m:18, l:24, xl:30}[set.focusSize] || 22;
+    if(set.focusTheme === "light"){ f.bg = "#ffffff"; f.fg = "#151515"; }
+  }
+  if(!FONTS[f.font]) f.font = "plex";
+  if(!FONTS[f.subFont]) f.subFont = "sansKR";
+  return f;
+}
+function setF(patch){ const f = fcfg(); set.focus = Object.assign(f, patch, {show: Object.assign({}, f.show, patch.show || {})}); save(); drawFocusSet(); }
 const loadedFonts = new Set();
 function loadFont(k){
-  const F = FOCUS_FONTS[k]; if(!F || !F.g || loadedFonts.has(k)) return;
+  const F = FONTS[k]; if(!F || !F.g || loadedFonts.has(k)) return;
   loadedFonts.add(k);
   const l = document.createElement("link"); l.rel = "stylesheet";
   l.href = `https://fonts.googleapis.com/css2?family=${F.g}&display=swap`; document.head.appendChild(l);
 }
+const isLight = hex => { const n = parseInt(String(hex).slice(1), 16); return ((n>>16&255)*299 + (n>>8&255)*587 + (n&255)*114) / 1000 > 150; };
 function applyFocusStyle(){
-  const k = FOCUS_FONTS[set.focusFont] ? set.focusFont : "plex";
-  loadFont(k);
+  const f = fcfg();
+  loadFont(f.font); loadFont(f.subFont);
   const r = document.documentElement.style;
-  r.setProperty("--focus-font", FOCUS_FONTS[k].f);
-  r.setProperty("--focus-size", FOCUS_SIZE[set.focusSize] || FOCUS_SIZE.m);
-  document.body.classList.toggle("focus-light", set.focusTheme === "light");
+  r.setProperty("--fc-font", FONTS[f.font].f);
+  r.setProperty("--fc-sub-font", FONTS[f.subFont].f);
+  // 화면 폭에 비례. 글자 수에 맞춰 옆으로 안 넘치게, 세로는 화면 높이의 46%까지
+  const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
+  const wCap = (92 / (chars * 0.62)).toFixed(1);
+  r.setProperty("--fc-size", `min(${f.size}vw, ${wCap}vw, ${focusHCap(f).toFixed(1)}vh)`);
+  r.setProperty("--fc-weight", f.weight);
+  r.setProperty("--fc-track", (f.track / 100) + "em");
+  r.setProperty("--fc-bg", f.bg); r.setProperty("--fc-fg", f.fg); r.setProperty("--fc-accent", f.accent);
+  r.setProperty("--fc-bar-h", f.barH + "px");
+  Object.keys(FOCUS_DEF.show).forEach(k => document.body.classList.toggle("fh-" + k, !f.show[k]));
+  document.body.classList.toggle("focus-light", isLight(f.bg));
 }
+// 보이는 줄이 많을수록 타이머를 줄여서 화면 높이(86%) 안에 다 들어가게 (타이머 높이 대비 각 줄 높이)
+function focusHCap(f){
+  const add = {label:.2, subj:.42, goal:.24, bar:.12, next:.26, dday:.18, motto:.34};
+  const sum = 1.1 + Object.keys(add).reduce((t, k) => t + (f.show[k] ? add[k] : 0), 0);
+  return 86 / sum;
+}
+// 집중 화면 시간 글자 (app-native가 부름)
+TT_SET.focusTime = (cur, now) => {
+  const f = fcfg(), two = n => String(n).padStart(2, "0");
+  if(f.fmt === "clock" || !cur){
+    const d = new Date(now);
+    return cur || f.fmt === "clock" ? `${two(d.getHours())}:${two(d.getMinutes())}${f.secs ? ":" + two(d.getSeconds()) : ""}` : "--:--";
+  }
+  const ms = f.fmt === "elapsed" ? Math.max(0, now - cur.ms) : Math.max(0, cur.end - now);
+  const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, sc = Math.floor(ms / 1000) % 60;
+  return (h ? h + ":" + two(m) : two(Math.floor(ms / 60000))) + (f.secs ? ":" + two(sc) : "");
+};
 const ddays = () => (Array.isArray(set.ddays) ? set.ddays : []);
 function ddLeft(date){ const [y, m, d] = String(date).split("-").map(Number); return Math.round((new Date(y, m-1, d) - midnight(new Date())) / 86400000); }
 const ddText = n => n === 0 ? "D-DAY" : n > 0 ? `D-${n}` : `D+${-n}`;
@@ -736,19 +803,51 @@ $("ddList").addEventListener("click", e => {
   set.ddays = ddays().filter(x => x.id !== b.dataset.dddel); save(); render(); drawMotto(); drawSet();
 });
 function drawFocusSet(){
-  const k = FOCUS_FONTS[set.focusFont] ? set.focusFont : "plex";
-  Object.keys(FOCUS_FONTS).forEach(loadFont);
-  $("fcFonts").innerHTML = Object.entries(FOCUS_FONTS).map(([key, F]) => `<button type="button" class="li opt ${key === k ? "on" : ""}" data-font="${key}"><span>${F.l}</span><b style="font-family:${F.f};font-weight:500;font-size:22px;margin-left:auto">12:34</b></button>`).join("");
-  document.querySelectorAll("#fcSize [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (set.focusSize || "m")));
-  document.querySelectorAll("#fcTheme [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (set.focusTheme || "dark")));
-  $("fcPreview").classList.toggle("light", set.focusTheme === "light");
+  const f = fcfg();
+  Object.keys(FONTS).forEach(loadFont);
+  const btn = (k, F, sel, sample) => `<button type="button" class="${k === sel ? "on" : ""}" data-k="${k}"><b style="font-family:${F.f}">${sample}</b><small>${F.l}</small></button>`;
+  $("fcFonts").innerHTML = Object.entries(FONTS).map(([k, F]) => btn(k, F, f.font, "27:06")).join("");
+  $("fcSubFonts").innerHTML = Object.entries(FONTS).filter(([, F]) => F.kr).map(([k, F]) => btn(k, F, f.subFont, "수학 공부 중")).join("");
+  $("fcSize").value = f.size;
+  { // 이 화면에서 실제로 되는 크기 (넘치지 않게 줄어든 경우 알려 줌)
+    const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
+    const eff = Math.min(f.size, 92 / (chars * 0.62), focusHCap(f) * innerHeight / innerWidth);
+    $("fcSizeV").textContent = eff < f.size - 0.5 ? `${f.size}% → 이 화면에선 ${Math.round(eff)}%가 최대 (보일 것을 줄이면 더 커져)` : `${f.size}%`;
+  }
+  $("fcWeight").value = f.weight; $("fcWeightV").textContent = f.weight;
+  $("fcTrack").value = f.track; $("fcTrackV").textContent = f.track;
+  $("fcBar").value = f.barH; $("fcBarV").textContent = `${f.barH}px`;
+  $("fcSecs").checked = f.secs;
+  document.querySelectorAll("#fcFmt [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === f.fmt));
+  $("fcBg").value = f.bg; $("fcFg").value = f.fg; $("fcAccent").value = f.accent;
+  $("fcPresets").innerHTML = FOCUS_PRESETS.map((p, i) => `<button type="button" data-p="${i}" style="background:${p.bg};color:${p.fg};border-color:${p.accent}" class="${p.bg === f.bg && p.fg === f.fg ? "on" : ""}">${p.n}</button>`).join("");
+  document.querySelectorAll("#fcShow [data-show]").forEach(c => c.checked = !!f.show[c.dataset.show]);
   applyFocusStyle();
+  // 미리보기: 패드 가로(16:10) 화면을 줄여서 보여 줌
+  const pv = $("fcPreview"), w = pv.clientWidth || 340, h = w * 10 / 16;
+  const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
+  const vw = w / 100, vh = h / 100, size = Math.min(f.size * vw, 92 / (chars * 0.62) * vw, focusHCap(f) * vh);
+  pv.style.height = h + "px"; pv.style.background = f.bg; pv.style.color = f.fg;
+  pv.style.setProperty("--pv", size + "px");
+  const show = (cls, on) => pv.querySelector(cls).style.display = on ? "" : "none";
+  show(".p-label", f.show.label); show(".p-subj", f.show.subj); show(".p-goal", f.show.goal); show(".p-bar", f.show.bar);
+  show(".p-next", f.show.next); show(".p-dday", f.show.dday); show(".p-motto", f.show.motto); show(".p-clock", f.show.clock);
+  $("pvTime").textContent = f.fmt === "clock" ? (f.secs ? "02:32:41" : "02:32") : f.fmt === "elapsed" ? (f.secs ? "22:54" : "22") : (f.secs ? "27:06" : "27");
 }
-$("fcFonts").addEventListener("click", e => { const b = e.target.closest("[data-font]"); if(!b) return; set.focusFont = b.dataset.font; save(); drawFocusSet(); drawSet(); });
-$("fcSize").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(!b) return; set.focusSize = b.dataset.v; save(); drawFocusSet(); });
-$("fcTheme").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(!b) return; set.focusTheme = b.dataset.v; save(); drawFocusSet(); });
+$("fcFonts").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if(b) setF({font: b.dataset.k}); });
+$("fcSubFonts").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if(b) setF({subFont: b.dataset.k}); });
+$("fcSize").addEventListener("input", e => setF({size: +e.target.value}));
+$("fcWeight").addEventListener("input", e => setF({weight: +e.target.value}));
+$("fcTrack").addEventListener("input", e => setF({track: +e.target.value}));
+$("fcBar").addEventListener("input", e => setF({barH: +e.target.value}));
+$("fcSecs").addEventListener("change", e => setF({secs: e.target.checked}));
+$("fcFmt").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(b) setF({fmt: b.dataset.v}); });
+$("fcPresets").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if(!b) return; const p = FOCUS_PRESETS[+b.dataset.p]; setF({bg: p.bg, fg: p.fg, accent: p.accent}); });
+[["fcBg","bg"],["fcFg","fg"],["fcAccent","accent"]].forEach(([id, k]) => $(id).addEventListener("input", e => setF({[k]: e.target.value})));
+$("fcShow").addEventListener("change", e => { const c = e.target.closest("[data-show]"); if(c) setF({show: {[c.dataset.show]: c.checked}}); });
+$("fcReset").onclick = () => { set.focus = JSON.parse(JSON.stringify(FOCUS_DEF)); save(); drawFocusSet(); };
 
-applyFocusStyle();
+applyFocusStyle();   // 시작할 때 집중 화면 모양 적용
 
 /* ============ 과목 관리 ============ */
 let sbEdit = null, sbKind = "study", sbColor = "blue";
@@ -1027,11 +1126,12 @@ window.TT = {
     store.set("tt.baseFull", baseFull); store.set("tt.free", free); store.set("tt.ovrFree", ovrFree); store.set("tt.subjects", subjects);
     if(d.lock && window.ttApplyLock) window.ttApplyLock(d.lock);   // 잠금 설정 (앱: 잠금 켜진 폰은 느슨해지는 변경을 보류)
     store.set("tt.base", base); store.set("tt.ovr", ovr); store.set("tt.set", set); store.set("tt.done", done); store.set("tt.goals", goals);
-    render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
+    applyFocusStyle(); render(); scheduleNative(); if(window.ttAfterApply) window.ttAfterApply();
   },
   curState, fmt, render, goPane, drawSet, ICON, goalOf: k => goalMap()[k] || null, dateKey, layout, toast, scheduleNative, unlockAudio,
   locks: s => locks(s),
   motto: () => (set.motto || "").trim(),
+  focusTime: (cur, now) => TT_SET.focusTime(cur, now),
   nextDday: () => { const x = upcomingDdays()[0]; return x ? `${x.name} ${ddText(x.n)}` : ""; },
   // 보류된 시간표(다른 기기에서 잠금을 줄이는 변경)를 적용 — 해제 코드 확인 뒤 부름
   applyPendingTimetable(){ const p = JSON.parse(localStorage.getItem("tt.ttPending") || "null"); if(p){ applyTimetable(p); localStorage.removeItem("tt.ttPending"); save(); render(); scheduleNative(); } },

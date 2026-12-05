@@ -117,13 +117,50 @@
 
     <section class="pane" data-pane="focus" hidden>
       <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>집중 화면</h2></div>
-      <div class="fc-preview" id="fcPreview"><span class="fc-s">수학</span><b class="fc-t">42:17</b></div>
+      <div class="fc-preview" id="fcPreview">
+        <span class="p-clock" id="pvClock">02:32</span>
+        <span class="p-label">공부 중</span><span class="p-subj">수학</span><span class="p-goal">대수 6단원 다 풀기</span>
+        <b class="p-time" id="pvTime">27:06</b><i class="p-bar"><i></i></i>
+        <span class="p-next">다음: 물리 08:30</span><span class="p-dday">기말고사 D-8</span><span class="p-motto">오늘 미룬 건 내일의 나를 괴롭힌다</span>
+      </div>
+      <p class="muted" style="margin:4px 0 0">위 미리보기는 패드 가로 화면 비율이야.</p>
+
+      <div class="list-h">타이머 크기 <b class="mono" id="fcSizeV" style="margin-left:auto;color:var(--ink)"></b></div>
+      <input type="range" id="fcSize" class="rng" min="10" max="45" step="1">
+      <div class="list-h">시간 표시</div>
+      <div class="seg wide" id="fcFmt"><button type="button" data-v="left">남은 시간</button><button type="button" data-v="elapsed">지난 시간</button><button type="button" data-v="clock">지금 시각</button></div>
+      <div class="list">
+        <label class="li"><span>초 보이기</span><input type="checkbox" class="sw" id="fcSecs"></label>
+        <div class="li col"><span>숫자 굵기 <b class="mono" id="fcWeightV"></b><small>글꼴에 따라 안 바뀌는 것도 있어</small></span><input type="range" id="fcWeight" class="rng" min="300" max="900" step="100"></div>
+        <div class="li col"><span>숫자 간격 <b class="mono" id="fcTrackV"></b></span><input type="range" id="fcTrack" class="rng" min="-8" max="20" step="1"></div>
+      </div>
+
       <div class="list-h">타이머 글꼴</div>
-      <div class="list" id="fcFonts"></div>
-      <div class="list-h">크기</div>
-      <div class="seg wide" id="fcSize"><button type="button" data-v="m">보통</button><button type="button" data-v="l">크게</button><button type="button" data-v="xl">아주 크게</button></div>
-      <div class="list-h">배경</div>
-      <div class="seg wide" id="fcTheme"><button type="button" data-v="dark">어둡게</button><button type="button" data-v="light">밝게</button></div>
+      <div class="fc-fonts" id="fcFonts"></div>
+      <div class="list-h">과목·글씨 글꼴</div>
+      <div class="fc-fonts sub" id="fcSubFonts"></div>
+
+      <div class="list-h">색</div>
+      <div class="fc-presets" id="fcPresets"></div>
+      <div class="list">
+        <label class="li"><span>배경</span><input type="color" id="fcBg" class="clr"></label>
+        <label class="li"><span>글자</span><input type="color" id="fcFg" class="clr"></label>
+        <label class="li"><span>진행 막대</span><input type="color" id="fcAccent" class="clr"></label>
+        <div class="li col"><span>진행 막대 굵기 <b class="mono" id="fcBarV"></b></span><input type="range" id="fcBar" class="rng" min="1" max="16" step="1"></div>
+      </div>
+
+      <div class="list-h">보일 것</div>
+      <div class="list" id="fcShow">
+        <label class="li"><span>공부 중 / 휴식</span><input type="checkbox" class="sw" data-show="label"></label>
+        <label class="li"><span>과목</span><input type="checkbox" class="sw" data-show="subj"></label>
+        <label class="li"><span>교시 목표</span><input type="checkbox" class="sw" data-show="goal"></label>
+        <label class="li"><span>진행 막대</span><input type="checkbox" class="sw" data-show="bar"></label>
+        <label class="li"><span>다음 교시</span><input type="checkbox" class="sw" data-show="next"></label>
+        <label class="li"><span>D-day</span><input type="checkbox" class="sw" data-show="dday"></label>
+        <label class="li"><span>다짐 문구</span><input type="checkbox" class="sw" data-show="motto"></label>
+        <label class="li"><span>왼쪽 위 지금 시각 (작게)</span><input type="checkbox" class="sw" data-show="clock"></label>
+      </div>
+      <div class="dlg-btns"><button type="button" class="txt muted" id="fcReset">기본값으로</button></div>
     </section>
 
     <section class="pane" data-pane="subjects" hidden>

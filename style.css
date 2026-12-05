@@ -249,3 +249,26 @@ body.editing .fw-col{cursor:pointer}
 .hold-red:disabled{border-color:var(--line);color:var(--faint)}
 .hold-red i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(196,50,26,.14)}
 .hold-red span{position:relative}
+
+/* 집중 화면 설정 */
+.rng{width:100%;accent-color:#151515;margin:6px 0 2px}
+.fc-fonts{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+.fc-fonts button{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:10px 4px 8px}
+.fc-fonts button b{font-size:26px;font-weight:500;line-height:1.1}
+.fc-fonts.sub button b{font-size:20px}
+.fc-fonts button small{font-size:11px;color:var(--sub)}
+.fc-fonts button.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.fc-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:8px}
+.fc-presets button{height:40px;border-radius:6px;border:2px solid;font-size:13px;font-weight:600}
+.fc-presets button.on{outline:2px solid var(--ink);outline-offset:2px}
+.clr{width:46px;height:30px;border:1px solid var(--line);border-radius:6px;padding:0;background:none;flex:none}
+.fc-preview{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--pv) * .06);border-radius:8px;border:1px solid var(--line);overflow:hidden;text-align:center;margin-top:6px}
+.fc-preview .p-time{font-family:var(--fc-font);font-size:var(--pv);font-weight:var(--fc-weight);letter-spacing:var(--fc-track);line-height:1;font-variant-numeric:tabular-nums}
+.fc-preview .p-label,.fc-preview .p-next{font-family:var(--fc-sub-font);font-size:max(7px, calc(var(--pv) * .11));opacity:.6}
+.fc-preview .p-subj{font-family:var(--fc-sub-font);font-size:max(10px, calc(var(--pv) * .3));font-weight:600;line-height:1.1}
+.fc-preview .p-goal{font-family:var(--fc-sub-font);font-size:max(7px, calc(var(--pv) * .14));opacity:.85}
+.fc-preview .p-dday{font-family:var(--fc-font);font-size:max(7px, calc(var(--pv) * .1));opacity:.55}
+.fc-preview .p-motto{position:absolute;bottom:8px;left:8px;right:8px;font-family:var(--fc-sub-font);font-size:max(7px, calc(var(--pv) * .12));opacity:.8}
+.fc-preview .p-clock{position:absolute;top:6px;left:8px;font-family:var(--fc-font);font-size:max(7px, calc(var(--pv) * .14));opacity:.6}
+.fc-preview .p-bar{display:block;width:min(calc(var(--pv) * 4.2), 88%);height:max(1px, calc(var(--fc-bar-h) * .4));background:color-mix(in srgb, currentColor 18%, transparent);border-radius:4px;overflow:hidden}
+.fc-preview .p-bar i{display:block;width:40%;height:100%;background:var(--fc-accent)}
