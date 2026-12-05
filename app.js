@@ -352,7 +352,7 @@ function render(){
   $("dayBtns").innerHTML = wk.map((dt,i)=>`<button class="${i===selDay?'on':''} ${i===td?'today':''}" data-d="${i}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></button>`).join("");
   const day = wk[selDay], t0 = day.getTime(), isToday = selDay === td;
   let dh = "", lineDone = !isToday;
-  const nowLine = () => `<div class="nowline"><span class="mono">${fmt((now - t0)/60000)}</span></div>`;
+  const nowLine = () => `<div class="nowline"><span class="mono">${fmt(Math.floor((now - t0)/60000))}</span></div>`;
   const dayOvr = FREE && (dateKey(day) in ovrFree);
   for(const x of slotsOfDay(day)){
     const end = x.b, k = x.key;
@@ -393,7 +393,11 @@ function render(){
   }));
   const order = subjects.map(x => x.n);
   const names = [...order, ...Object.keys(cnt).filter(s => !order.includes(s))].filter(s => cnt[s]);
-  $("totals").innerHTML = `<div class="tot-h"><span>이번 주</span><b class="mono">${APP ? `${totalDone}/${total}` : total}</b><span>교시</span></div>`
+  if(TT_SET.extra) TT_SET.extra();
+  const todayMin = slotsOfDay(today).flatMap(x => x.phases).filter(p => p.t === "study").reduce((m, p) => m + (p.b - p.a), 0);
+  const todayLeft = slotsOfDay(today).flatMap(x => x.phases).filter(p => p.t === "study" && p.end > now).reduce((m, p) => m + Math.min(p.b - p.a, (p.end - Math.max(now, p.ms)) / 60000), 0);
+  const hm = m => `${Math.floor(m/60) ? Math.floor(m/60) + "시간 " : ""}${Math.round(m%60)}분`;
+  $("totals").innerHTML = `<div class="tot-day">오늘 공부 <b class="mono">${hm(todayMin)}</b>${todayLeft > 0 ? ` · 남은 공부 <b class="mono">${hm(todayLeft)}</b>` : ""}</div><div class="tot-h"><span>이번 주</span><b class="mono">${APP ? `${totalDone}/${total}` : total}</b><span>교시</span></div>`
     + `<div class="tot-l">` + names.map(s=>`<span><i class="dot" style="background:${ink(s)}"></i>${esc(s)} <b class="mono">${APP ? `${fin[s]||0}/` : ""}${cnt[s]}</b></span>`).join("") + `</div>`;
 }
 // 과목 색: 칸 바탕(f) + 글자·점(k)
@@ -610,6 +614,10 @@ function goPane(name){
 function drawSet(){
   $("vMode").textContent = layout() === "free" ? "자유 일정은 정한 시간대로" : set.mode === "pomo" ? "뽀모도로" : "50 + 10";
   $("vLayout").textContent = LAYOUTS[layout()];
+  $("vMotto").textContent = [(set.motto || "").trim() ? "문구" : "", ddays().length ? `D-day ${ddays().length}` : ""].filter(Boolean).join(" · ");
+  $("rowFocus").hidden = !APP;
+  $("vFocus").textContent = (FOCUS_FONTS[set.focusFont] || FOCUS_FONTS.plex).l.replace(/ \(.*\)/, "");
+  drawMotto(); drawFocusSet();
   sbReset();
   document.querySelectorAll("#dlgSet [data-layout]").forEach(b => b.classList.toggle("on", b.dataset.layout === layout()));
   $("vAlarm").textContent = set.alarm ? "켜짐" : "꺼짐";
@@ -654,6 +662,74 @@ $("stTest").onclick = async () => {
 };
 $("stClearOnce").onclick = () => { if(confirm("이번 주만 바꾼 칸을 전부 지울까?")) guarded("이번 주만 바꾼 칸 지우기", () => { ovr = {}; ovrFree = {}; }, () => toast("지웠어")); };
 $("stReset").onclick = () => { if(confirm("매주 시간표를 처음 상태로 되돌릴까? (이번 주만 바꾼 것도 지워져)")) guarded("처음 시간표로 되돌리기", () => { base = clone(DEFAULT); ovr = {}; baseFull = null; free = null; ovrFree = {}; ensureLayoutData(); }, () => toast("처음 시간표로 돌렸어")); };
+
+/* ============ 다짐 문구 · D-day · 집중 화면 글꼴 ============ */
+const FOCUS_FONTS = {
+  plex:{l:"IBM Plex Mono (기본)", f:"'IBM Plex Mono', monospace", g:null},
+  roboto:{l:"Roboto Mono", f:"'Roboto Mono', monospace", g:"Roboto+Mono:wght@400"},
+  jet:{l:"JetBrains Mono", f:"'JetBrains Mono', monospace", g:"JetBrains+Mono:wght@400"},
+  orbit:{l:"Orbitron (디지털 시계)", f:"'Orbitron', sans-serif", g:"Orbitron:wght@500"},
+  bhs:{l:"검은고딕", f:"'Black Han Sans', sans-serif", g:"Black+Han+Sans"},
+  dohyeon:{l:"도현", f:"'Do Hyeon', sans-serif", g:"Do+Hyeon"},
+  gowun:{l:"고운바탕", f:"'Gowun Batang', serif", g:"Gowun+Batang:wght@700"},
+  system:{l:"폰 기본 글꼴", f:"system-ui, sans-serif", g:null},
+};
+const FOCUS_SIZE = {m:"min(84px, 21vw)", l:"min(108px, 26vw)", xl:"min(136px, 30vw)"};
+const loadedFonts = new Set();
+function loadFont(k){
+  const F = FOCUS_FONTS[k]; if(!F || !F.g || loadedFonts.has(k)) return;
+  loadedFonts.add(k);
+  const l = document.createElement("link"); l.rel = "stylesheet";
+  l.href = `https://fonts.googleapis.com/css2?family=${F.g}&display=swap`; document.head.appendChild(l);
+}
+function applyFocusStyle(){
+  const k = FOCUS_FONTS[set.focusFont] ? set.focusFont : "plex";
+  loadFont(k);
+  const r = document.documentElement.style;
+  r.setProperty("--focus-font", FOCUS_FONTS[k].f);
+  r.setProperty("--focus-size", FOCUS_SIZE[set.focusSize] || FOCUS_SIZE.m);
+  document.body.classList.toggle("focus-light", set.focusTheme === "light");
+}
+const ddays = () => (Array.isArray(set.ddays) ? set.ddays : []);
+function ddLeft(date){ const [y, m, d] = String(date).split("-").map(Number); return Math.round((new Date(y, m-1, d) - midnight(new Date())) / 86400000); }
+const ddText = n => n === 0 ? "D-DAY" : n > 0 ? `D-${n}` : `D+${-n}`;
+function upcomingDdays(){ return ddays().map(x => ({...x, n: ddLeft(x.date)})).filter(x => x.n >= 0).sort((a, b) => a.n - b.n); }
+TT_SET.extra = () => {
+  const mt = (set.motto || "").trim(), up = upcomingDdays().slice(0, 3);
+  $("mottoLine").hidden = !mt; $("mottoLine").textContent = mt;
+  $("ddays").innerHTML = up.map(x => `<span class="dd ${x.n <= 7 ? "near" : ""}"><b class="mono">${ddText(x.n)}</b>${esc(x.name)}</span>`).join("");
+  $("extra").hidden = !mt && !up.length;
+};
+function drawMotto(){
+  $("mtText").value = set.motto || "";
+  $("ddList").innerHTML = ddays().slice().sort((a, b) => a.date < b.date ? -1 : 1).map(x => `<div class="li"><span>${esc(x.name)}<small>${x.date}</small></span><em class="mono">${ddText(ddLeft(x.date))}</em><button type="button" class="x" data-dddel="${x.id}" aria-label="지우기">×</button></div>`).join("")
+    || `<div class="li muted">아직 없어</div>`;
+}
+$("mtText").addEventListener("change", e => { set.motto = e.target.value.trim().slice(0, 60); save(); render(); scheduleNative(); drawSet(); });
+$("ddAdd").onclick = () => {
+  const name = $("ddName").value.trim(), date = $("ddDate").value;
+  if(!name || !date){ toast("이름과 날짜를 넣어 줘"); return; }
+  set.ddays = [...ddays(), {id: Math.random().toString(36).slice(2, 8), name, date}];
+  $("ddName").value = ""; $("ddDate").value = ""; save(); render(); drawMotto(); drawSet();
+};
+$("ddList").addEventListener("click", e => {
+  const b = e.target.closest("[data-dddel]"); if(!b) return;
+  set.ddays = ddays().filter(x => x.id !== b.dataset.dddel); save(); render(); drawMotto(); drawSet();
+});
+function drawFocusSet(){
+  const k = FOCUS_FONTS[set.focusFont] ? set.focusFont : "plex";
+  Object.keys(FOCUS_FONTS).forEach(loadFont);
+  $("fcFonts").innerHTML = Object.entries(FOCUS_FONTS).map(([key, F]) => `<button type="button" class="li opt ${key === k ? "on" : ""}" data-font="${key}"><span>${F.l}</span><b style="font-family:${F.f};font-weight:500;font-size:22px;margin-left:auto">12:34</b></button>`).join("");
+  document.querySelectorAll("#fcSize [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (set.focusSize || "m")));
+  document.querySelectorAll("#fcTheme [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === (set.focusTheme || "dark")));
+  $("fcPreview").classList.toggle("light", set.focusTheme === "light");
+  applyFocusStyle();
+}
+$("fcFonts").addEventListener("click", e => { const b = e.target.closest("[data-font]"); if(!b) return; set.focusFont = b.dataset.font; save(); drawFocusSet(); drawSet(); });
+$("fcSize").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(!b) return; set.focusSize = b.dataset.v; save(); drawFocusSet(); });
+$("fcTheme").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(!b) return; set.focusTheme = b.dataset.v; save(); drawFocusSet(); });
+
+applyFocusStyle();
 
 /* ============ 과목 관리 ============ */
 let sbEdit = null, sbKind = "study", sbColor = "blue";
@@ -904,8 +980,12 @@ window.TT = {
       if(loosens(before, lockCover())){
         restoreState(snap);
         localStorage.setItem("tt.ttPending", JSON.stringify(pickTimetable(d)));
-        if(window.ttOnSave) window.ttOnSave();               // 이 폰 시간표를 다시 올림
-        toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 보류했어 (설정 › 공부 잠금)");
+        const at = window.__ttRemoteAt;
+        // 다른 기기에서 해제 코드를 넣고 바꾼 거면 바로 적용, 아니면 보류
+        (window.ttGrantCheck ? window.ttGrantCheck(at) : Promise.resolve(false)).then(ok => {
+          if(ok){ TT.applyPendingTimetable(); toast("다른 기기에서 해제 코드로 바꾼 시간표를 적용했어"); }
+          else{ if(window.ttOnSave) window.ttOnSave(); toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 보류했어 (설정 › 공부 잠금)"); }
+        });
       }
     }else applyTimetable(d);
     if(d.done && typeof d.done === "object") done = d.done;
@@ -917,6 +997,8 @@ window.TT = {
   },
   curState, fmt, render, goPane, drawSet, ICON, goalOf: k => goalMap()[k] || null, dateKey, layout, toast, scheduleNative, unlockAudio,
   locks: s => locks(s),
+  motto: () => (set.motto || "").trim(),
+  nextDday: () => { const x = upcomingDdays()[0]; return x ? `${x.name} ${ddText(x.n)}` : ""; },
   // 보류된 시간표(다른 기기에서 잠금을 줄이는 변경)를 적용 — 해제 코드 확인 뒤 부름
   applyPendingTimetable(){ const p = JSON.parse(localStorage.getItem("tt.ttPending") || "null"); if(p){ applyTimetable(p); localStorage.removeItem("tt.ttPending"); save(); render(); scheduleNative(); } },
   dropPendingTimetable(){ localStorage.removeItem("tt.ttPending"); },

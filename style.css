@@ -225,3 +225,22 @@ body.editing .fw-col{cursor:pointer}
 .swatches button.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--ink)}
 .dlg .seg.wide#sbKind{margin-top:10px}
 .li .txt{font-size:14px;padding:6px 4px}
+
+/* 다짐 문구 · D-day */
+.extra{padding:12px 0 2px;border-bottom:1px solid var(--line);margin:0 -16px;padding-left:16px;padding-right:16px;padding-bottom:12px}
+.motto{margin:0;font-size:15px;font-weight:500;line-height:1.45;letter-spacing:-.02em}
+.motto::before{content:"";display:inline-block;width:3px;height:14px;background:var(--red);margin-right:8px;vertical-align:-1px}
+.ddays{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px;color:var(--sub)}
+.ddays:empty{display:none}
+.motto[hidden]+.ddays{margin-top:0}
+.dd b{color:var(--ink);font-weight:500;margin-right:5px}
+.dd.near b{color:var(--red)}
+.dd-add{display:grid;grid-template-columns:1fr 148px auto;gap:6px;margin-top:10px;align-items:center}
+.dd-add .field{margin:0}
+.tot-day{font-size:13px;color:var(--sub);margin-bottom:8px}
+.tot-day b{color:var(--ink);font-weight:500}
+/* 집중 화면 미리보기 */
+.fc-preview{background:#151515;color:#fff;border-radius:8px;padding:18px;text-align:center;margin:6px 0 4px}
+.fc-preview.light{background:#fff;color:#151515;border:1px solid var(--line)}
+.fc-preview .fc-s{display:block;font-size:14px;opacity:.7}
+.fc-preview .fc-t{display:block;font-family:var(--focus-font,'IBM Plex Mono'),monospace;font-weight:500;font-size:calc(var(--focus-size,84px) * .6);line-height:1.1}

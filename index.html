@@ -30,6 +30,7 @@
 </header>
 
 <main>
+  <div id="extra" class="extra" hidden><p id="mottoLine" class="motto" hidden></p><div id="ddays" class="ddays"></div></div>
   <section class="now">
     <div class="now-main">
       <div class="label">지금</div>
@@ -93,12 +94,36 @@
       <div class="sh-head"><h2>설정</h2><button type="button" class="txt" data-close>닫기</button></div>
       <div class="list" id="setMain">
         <button type="button" class="li" data-go="subjects"><span>과목</span><em id="vSubj"></em></button>
+        <button type="button" class="li" data-go="motto"><span>다짐 문구·D-day</span><em id="vMotto"></em></button>
+        <button type="button" class="li" data-go="focus" id="rowFocus" hidden><span>집중 화면</span><em id="vFocus"></em></button>
         <button type="button" class="li" data-go="layout"><span>시간표 형태</span><em id="vLayout"></em></button>
         <button type="button" class="li" data-go="mode"><span>교시 방식</span><em id="vMode"></em></button>
         <button type="button" class="li" data-go="alarm"><span>알람</span><em id="vAlarm"></em></button>
         <button type="button" class="li" data-go="backup"><span>설정 내보내기·불러오기</span><em></em></button>
         <button type="button" class="li" data-go="data"><span>시간표 초기화</span><em></em></button>
       </div>
+    </section>
+
+    <section class="pane" data-pane="motto" hidden>
+      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>다짐 문구·D-day</h2></div>
+      <div class="list-h">다짐 문구</div>
+      <textarea id="mtText" class="field" rows="2" maxlength="60" placeholder="예: 오늘 미룬 건 내일의 나를 괴롭힌다"></textarea>
+      <p class="muted">첫 화면, 집중 화면, 다른 앱을 막는 차단 화면에 보여. 비우면 안 보여.</p>
+      <div class="list-h">D-day</div>
+      <div class="list" id="ddList"></div>
+      <div class="dd-add"><input id="ddName" class="field" maxlength="12" placeholder="이름 (예: 기말고사)"><input id="ddDate" class="field" type="date"><button type="button" class="ghost" id="ddAdd">추가</button></div>
+      <p class="muted">가까운 3개가 첫 화면에, 제일 가까운 하나가 집중 화면에 보여.</p>
+    </section>
+
+    <section class="pane" data-pane="focus" hidden>
+      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>집중 화면</h2></div>
+      <div class="fc-preview" id="fcPreview"><span class="fc-s">수학</span><b class="fc-t">42:17</b></div>
+      <div class="list-h">타이머 글꼴</div>
+      <div class="list" id="fcFonts"></div>
+      <div class="list-h">크기</div>
+      <div class="seg wide" id="fcSize"><button type="button" data-v="m">보통</button><button type="button" data-v="l">크게</button><button type="button" data-v="xl">아주 크게</button></div>
+      <div class="list-h">배경</div>
+      <div class="seg wide" id="fcTheme"><button type="button" data-v="dark">어둡게</button><button type="button" data-v="light">밝게</button></div>
     </section>
 
     <section class="pane" data-pane="subjects" hidden>
