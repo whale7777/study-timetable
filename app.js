@@ -3,7 +3,7 @@
 const TT_VER = 3; window.TT_VER = TT_VER;
 /* ============ 기본 데이터 ============ */
 const DAYS = ["월","화","수","목","금","토","일"];
-const FIXED = ["학원","운동","저녁","학교"];          // 공부가 아닌 고정 일정
+const FIXED = ["학원","운동","저녁","학교","취침"];          // 공부가 아닌 고정 일정
 const SUBJECTS = ["수학","물리","화학","생물","지구과학","자율"];
 const TT_SET = {};                                     // 설정 창 다시 그리기 (앱 코드에서도 부름)
 // 행 = 시간대. hour: 그날 0시 기준 시(24 이상 = 다음날 새벽)
@@ -64,11 +64,13 @@ const fmt = m => { m = ((m%1440)+1440)%1440; return pad(Math.floor(m/60))+":"+pa
 const md = dt => `${dt.getMonth()+1}/${dt.getDate()}`;
 
 // 새벽 3시 전이면 전날 칸으로 본다
-// 하루가 바뀌는 시각 = 취침 시작 (분, 기본 03:00). 이 시각 전의 새벽은 전날로 침
-const dayCut = () => { const v = +(set && set.sleepAt); return Number.isFinite(v) && v >= 0 && v <= 480 ? v : 180; };
+// 03시 전 새벽은 전날. 03시 ~ 다음 첫 교시(밤 칸)도 전날 밤으로 침
+const dayCut = () => 180;
 function studyDay(now = new Date()){
   let day = midnight(now);
-  if(now.getHours()*60 + now.getMinutes() < dayCut()) day = addDays(day, -1);
+  const m = now.getHours()*60 + now.getMinutes();
+  if(m < dayCut()) return addDays(day, -1);
+  try{ if(m < nightEnd(addDays(day, -1))) day = addDays(day, -1); }catch(e){}
   return day;
 }
 function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_,i)=>addDays(mon,i)); }
@@ -87,7 +89,7 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
 /* ============ 시간표 형태 ============ */
 // school: 학교 시간은 비움(처음 시간표) · full: 하루 전체 1시간 칸(방학용) · free: 요일별 자유 일정
 const LAYOUTS = {school:"학교 시간 비우기", full:"하루 전체 1시간 칸", free:"자유 일정"};
-const FULL_TIMES = Array.from({length:26}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 07시 (취침 시각에 맞춰 일부만 보임)
+const FULL_TIMES = Array.from({length:21}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 02시
 const layout = () => LAYOUTS[set.layout] ? set.layout : "school";
 /* 과목 목록: {n:이름, c:색, k:"study"(공부)|"fixed"(일정), lock:공부 잠금 여부} — 사용자가 추가·수정 */
 const SWATCH = {blue:["#e3ebfa","#2754b8"], orange:["#fbe5dc","#b2431c"], purple:["#efe4f6","#7a3aa0"], green:["#e0f1e6","#25744a"],
@@ -96,9 +98,14 @@ const SWATCH = {blue:["#e3ebfa","#2754b8"], orange:["#fbe5dc","#b2431c"], purple
 const DEFAULT_SUBJECTS = [
   {n:"수학",c:"blue",k:"study",lock:true},{n:"물리",c:"orange",k:"study",lock:true},{n:"화학",c:"purple",k:"study",lock:true},
   {n:"생물",c:"green",k:"study",lock:true},{n:"지구과학",c:"yellow",k:"study",lock:true},{n:"자율",c:"gray",k:"study",lock:true},
-  {n:"학원",c:"plain",k:"fixed",lock:false},{n:"운동",c:"plain",k:"fixed",lock:false},{n:"저녁",c:"plain",k:"fixed",lock:false},{n:"학교",c:"plain",k:"fixed",lock:false}];
+  {n:"학원",c:"plain",k:"fixed",lock:false},{n:"운동",c:"plain",k:"fixed",lock:false},{n:"저녁",c:"plain",k:"fixed",lock:false},{n:"학교",c:"plain",k:"fixed",lock:false},
+  {n:"취침",c:"navy",k:"fixed",lock:false}];
 let subjects = store.get("tt.subjects", null);
 if(!Array.isArray(subjects) || !subjects.length) subjects = clone(DEFAULT_SUBJECTS);
+if(!localStorage.getItem("tt.sleepSubj")){     // 예전 목록엔 '취침'이 없음 → 한 번만 넣어 줌
+  if(!subjects.some(x => x.n === "취침")) subjects.push({n:"취침",c:"navy",k:"fixed",lock:false});
+  localStorage.setItem("tt.sleepSubj", "1"); store.set("tt.subjects", subjects);
+}
 const subj = s => subjects.find(x => x.n === s) || null;
 // 목록에 없는 이름(직접 입력)은 공부·잠금으로 봄. 단 예전 고정 일정 이름은 일정
 const isStudy = s => !!s && (subj(s) ? subj(s).k === "study" : !FIXED.includes(s));
@@ -128,8 +135,7 @@ function defaultFree(){
     return out;
   });
 }
-if(Array.isArray(baseFull) && baseFull.length < FULL_TIMES.length && baseFull.length >= 21)    // 예전 21줄 → 늘어난 줄은 빈칸
-  while(baseFull.length < FULL_TIMES.length) baseFull.push(Array(7).fill(""));
+if(Array.isArray(baseFull) && baseFull.length > FULL_TIMES.length) baseFull = baseFull.slice(0, FULL_TIMES.length);   // 잠깐 있던 26줄 → 21줄
 if(!Array.isArray(baseFull) || baseFull.length !== FULL_TIMES.length) baseFull = null;
 if(!Array.isArray(free) || free.length !== 7) free = null;
 function ensureLayoutData(){
@@ -153,14 +159,7 @@ function studyPhases(a){
     : [{t:"study",a,b:a+50},{t:"break",a:a+50,b:a+60}];
 }
 // 1시간 칸 하나 (학교 시간 비우기 / 하루 전체)
-// 이 줄이 하루 안(취침 시작 ~ 다음 날 취침 시작)에 드는지
-function rowVisible(r){
-  const rt = gridRows()[r]; if(!rt) return false;
-  const t = rt.start != null ? rt.start : rt.hour*60;
-  return t >= dayCut() && t < 1440 + dayCut();
-}
 function slotOf(day, r){
-  if(!rowVisible(r)) return null;
   const s = subjectAt(day, r);
   if(!s) return null;
   const d = dow(day), rt = gridRows()[r], key = gkey(day, r);
@@ -171,23 +170,50 @@ function slotOf(day, r){
 }
 function freeList(day){ const k = dateKey(day); return (k in ovrFree) ? ovrFree[k] : ((free && free[dow(day)]) || []); }
 // 그날 교시 목록 (시간 순). 이어지는 고정 일정(학원 18~22 등)은 하나로 합침
-// 취침: 그날 밤 취침 시작(dayCut) ~ 다음 날 첫 교시 시작. 잠금 없음
-function sleepOf(day){
-  const start = day.getTime() + (1440 + dayCut()) * 60000;
-  const next = addDays(day, 1), first = slotsOfDay(next)[0];
-  const end = first ? next.getTime() + first.a * 60000 : null;
-  return {start, end, endMin: first ? first.a : null};
+/* 밤 칸: 03시부터 다음 날 첫 교시 전까지 1시간 칸. 처음엔 전부 '취침'(잠금 없음), 칸마다 바꿀 수 있음
+   매주 칸 = set.night[요일][i] (i=0 → 03시), 이번 주만 = ovr["날짜|n" + i] */
+const NIGHT_H0 = 3, NIGHT_N = 6;            // 03시 ~ 08시
+const nkey = (day, i) => dateKey(day) + "|n" + i;
+const nightBase = (d, i) => { const n = set.night && set.night[d]; return n && n[i] != null ? n[i] : "취침"; };
+function nightSubj(day, i){ const k = nkey(day, i); return (k in ovr) ? ovr[k] : nightBase(dow(day), i); }
+// 밤 칸이 끝나는 시각(다음 날 기준 분): 다음 날 첫 교시 시작, 없으면 08시. 04~09시 사이 (학교 가는 날 오전까지 늘어나지 않게)
+function nightEnd(day){
+  const first = slotsOfDay(addDays(day, 1), true)[0];
+  const e = first ? first.a : 480;
+  return Math.max(240, Math.min(540, e));
 }
-function sleepNow(now){
-  const sd = studyDay(new Date(now)), prev = addDays(sd, -1);
-  for(const d of [prev, sd]){
-    const s = sleepOf(d);
-    if(now >= s.start && (s.end == null ? now < s.start + 8*3600000 : now < s.end)) return s;
+function nightRows(day){
+  const main = slotsOfDay(day, true), last = main.length ? main[main.length-1].b : 0;
+  const end = 1440 + nightEnd(day), out = [];
+  for(let i=0; i<NIGHT_N; i++){
+    let a = 1440 + (NIGHT_H0 + i)*60, b = Math.min(a + 60, end);
+    a = Math.max(a, last);
+    if(b - a >= 5) out.push({i, a, b, h: NIGHT_H0 + i});
   }
-  return null;
+  return out;
 }
-function slotsOfDay(day){
+function slotsOfDay(day, mainOnly){
   const out = [], t0 = day.getTime();
+  if(!mainOnly){
+    const res = slotsOfDay(day, true);
+    res.forEach(x => out.push(x));
+    let prev = null;
+    nightRows(day).forEach(n => {
+      const s = nightSubj(day, n.i);
+      if(!s){ prev = null; return; }
+      if(!isStudy(s)){
+        if(prev && prev.s === s && prev.b === n.a){ prev.b = n.b; return; }
+        prev = {s, d: dow(day), key: nkey(day, n.i), ni: n.i, a: n.a, b: n.b, phases: [], fixed: true, night: true, day, ms: t0 + n.a*60000};
+        out.push(prev); return;
+      }
+      prev = null;
+      const ph = studyPhases(n.a).filter(p => p.a < n.b).map(p => Object.assign(p, {b: Math.min(p.b, n.b)}));
+      const x = {s, d: dow(day), key: nkey(day, n.i), ni: n.i, a: n.a, b: Math.min(n.b, ph.length ? ph[0].b : n.b), phases: ph, fixed: false, night: true, day, ms: t0 + n.a*60000};
+      ph.forEach(p => { p.ms = t0 + p.a*60000; p.end = t0 + p.b*60000; p.slot = x; });
+      out.push(x);
+    });
+    return out;
+  }
   const add = x => {
     x.day = day; x.ms = t0 + x.a*60000;
     x.phases.forEach(p => { p.ms = t0 + p.a*60000; p.end = t0 + p.b*60000; p.slot = x; });
@@ -213,6 +239,69 @@ function slotsOfDay(day){
   return out;
 }
 const slotByKey = (day, k) => slotsOfDay(day).find(x => x.key === k) || null;
+
+/* 밤 칸 그리기: 평소엔 얇은 막대 + '자세히 보기'만, 누르면 1시간 칸이 펼쳐짐 */
+let nightOpen = localStorage.getItem("tt.nightOpen") === "1";
+const fxCol = s => { const x = subj(s); return x && x.c !== "plain" && SWATCH[x.c]; };
+function nightBar(label){
+  return `<div class="nbar ${nightOpen ? "open" : ""}"><i></i><button type="button" data-nt>${nightOpen ? "접기" : "자세히 보기"}</button>${label ? `<span class="mono">${label}</span>` : ""}<i></i></div>`;
+}
+function nightGrid(wk, td, cur, gm){
+  const rows = wk.map(dt => nightRows(dt));
+  const range = rows.flat();
+  if(!range.length) return "";
+  let h = `<tr class="nbar-tr"><td colspan="8">${nightBar("03시 ~ 첫 교시")}</td></tr>`;
+  if(!nightOpen) return h;
+  for(let i=0; i<NIGHT_N; i++){
+    if(!rows.some(r => r.some(n => n.i === i))) continue;
+    h += `<tr class="nrow"><td class="t">${pad(NIGHT_H0 + i)}</td>`;
+    wk.forEach((dt, d) => {
+      const n = rows[d].find(n => n.i === i);
+      if(!n){ h += `<td class="na ${d===td?'today':''}"></td>`; return; }
+      const k = nkey(dt, i), s0 = nightSubj(dt, i), isOvr = k in ovr;
+      let inner = "";
+      if(s0 && !isStudy(s0)){
+        const c = fxCol(s0);
+        inner = (n.i > 0 && rows[d].some(m => m.i === i-1) && nightSubj(dt, i-1) === s0) ? `<div class="ev fx cont ${c?'col':''}" ${c?`style="--f:${c[0]};--k:${c[1]}"`:""}></div>`
+          : `<div class="ev fx ${c?'col':''}" ${c?`style="--f:${c[0]};--k:${c[1]}"`:""}>${esc(s0)}</div>`;
+      }else if(s0){
+        const g = gm[k], isCur = cur && cur.slot.key === k, isDone = APP ? done[k] : g && g.done;
+        inner = `<div class="ev ${isCur?'cur':''} ${isDone?'done':''}" style="--f:${color(s0)};--k:${ink(s0)}"><b>${esc(s0)}</b><span class="mono">${fmt(n.a)}</span>${g?`<span class="g">${esc(g.t)}</span>`:""}</div>`;
+      }
+      h += `<td class="${d===td?'today':''} ${isOvr?'ovr':''}" data-d="${d}" data-n="${i}">${inner}</td>`;
+    });
+    h += "</tr>";
+  }
+  return h;
+}
+function nightDay(day, d, cur, gm, now){
+  const rows = nightRows(day);
+  if(!rows.length) return "";
+  const t0 = day.getTime();
+  let h = nightBar(`${fmt(rows[0].a)} – ${fmt(rows[rows.length-1].b)}`);
+  if(!nightOpen) return h;
+  for(const n of rows){
+    const k = nkey(day, n.i), s0 = nightSubj(day, n.i), isOvr = k in ovr;
+    const fixed = !s0 || !isStudy(s0);
+    const isCur = now >= t0 + n.a*60000 && now < t0 + n.b*60000;
+    const isPast = !isCur && t0 + n.b*60000 < now;
+    const g = !fixed && gm[k], isDone = !fixed && (APP ? !!done[k] : !!(g && g.done));
+    const c = fixed && s0 && fxCol(s0);
+    const chk = fixed ? `<span></span>` :
+      (APP ? `<button type="button" class="chk ${isDone?'on':''}" data-chk="${k}" aria-label="완료">${ICON.check}</button>`
+           : g ? `<button type="button" class="chk ${g.done?'on':''}" data-goal="${k}" aria-label="목표 완료">${ICON.check}</button>` : `<span></span>`);
+    const prog = isCur ? `<i class="prog" style="width:${(100*(now - t0 - n.a*60000)/((n.b-n.a)*60000)).toFixed(1)}%"></i>` : "";
+    const f = fixed ? (c ? c[0] : "transparent") : color(s0), kk = fixed ? (c ? c[1] : "var(--sub)") : ink(s0);
+    const ph = !s0 ? "" : fixed ? (s0 === "취침" ? "잠금 해제" : "") : (set.mode==="pomo" ? "25·5·25·5" : "50·10");
+    h += `<div class="item night ${fixed?'fx':''} ${c?'col':''} ${isCur?'cur':''} ${isPast&&!isDone?'past':''} ${isOvr?'ovr':''} ${isDone?'done':''}" data-d="${d}" data-n="${n.i}" data-k="${k}">
+      <div class="tm mono">${fmt(n.a)}<small>${fmt(n.b)}</small></div>
+      <div class="blk" style="--f:${f};--k:${kk}">${prog}
+        <div class="bh"><b>${s0 ? esc(s0) : "빈칸"}</b>${ph?`<span class="ph">${ph}</span>`:""}</div>
+        ${g?`<div class="bg">${esc(g.t)}</div>`:""}
+      </div>${chk}</div>`;
+  }
+  return h;
+}
 
 /* ============ 교시 목표 ============ */
 // 칸 키("YYYY-MM-DD|r") -> 목표. 끝낸 목표는 끝낸 칸에 그대로, 남은 목표는
@@ -301,20 +390,13 @@ function render(){
     $("nowSub").innerHTML = `<span class="mono">${fmt(cur.a)}–${fmt(cur.b)}</span> · <span class="mono">${mm}:${pad(ss)}</span> 남음`;
     $("nowBar").style.width = (100*(now-cur.ms)/(cur.end-cur.ms)).toFixed(1)+"%";
   }else if(fixedNow){
-    $("nowVal").textContent = fixedNow.s;
+    $("nowVal").innerHTML = esc(fixedNow.s) + (fixedNow.s === "취침" ? ` <span class="brk">잠금 해제</span>` : "");
     $("nowSub").innerHTML = `<span class="mono">${fmt(fixedNow.end)}</span>까지`;
     $("nowBar").style.width = "0";
   }else{
-    const sl = sleepNow(now);
-    if(sl){
-      $("nowVal").innerHTML = `취침 <span class="brk">잠금 해제</span>`;
-      $("nowSub").innerHTML = sl.end ? `<span class="mono">${fmt(sl.endMin)}</span> 첫 교시까지` : "다음 교시 없음";
-      $("nowBar").style.width = "0";
-    }else{
-      $("nowVal").textContent = "쉬는 시간";
-      $("nowSub").textContent = "지금은 교시가 없어";
-      $("nowBar").style.width = "0";
-    }
+    $("nowVal").textContent = "쉬는 시간";
+    $("nowSub").textContent = "지금은 교시가 없어";
+    $("nowBar").style.width = "0";
   }
   if(next){
     const mins = Math.round((next.ms-now)/60000);
@@ -334,8 +416,6 @@ function render(){
   document.body.classList.toggle("editing", editing);
 
   $("tabWeek").classList.toggle("on", view==="week");
-  $("dayDetail").textContent = dayDetail ? "간단히 보기" : "자세히 보기";
-  $("cutNote").textContent = `${min2t(dayCut())} 전 새벽 교시는 전날 칸에 들어가 있어.`;
   $("tabDay").classList.toggle("on", view==="day");
   $("weekView").hidden = view!=="week";
   $("dayView").hidden = view!=="day";
@@ -348,7 +428,6 @@ function render(){
     const rows = gridRows();
     let h = "<thead><tr><th class='t'></th>" + wk.map((dt,i)=>`<th class="${i===td?'today':''}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></th>`).join("") + "</tr></thead><tbody>";
     rows.forEach((rt, r) => {
-      if(!rowVisible(r)) return;
       h += `<tr><td class="t">${rt.label.replace("시","")}</td>`;
       wk.forEach((dt, d) => {
         const x = slotOf(dt, r), k = gkey(dt, r), isOvr = k in ovr;
@@ -366,6 +445,7 @@ function render(){
       });
       h += "</tr>";
     });
+    h += nightGrid(wk, td, cur, gm);
     $("grid").innerHTML = h + "</tbody>";
   }else{
     const days = wk.map(dt => slotsOfDay(dt));
@@ -390,7 +470,7 @@ function render(){
   let dh = "", lineDone = !isToday;
   const nowLine = () => `<div class="nowline"><span class="mono">${fmt(Math.floor((now - t0)/60000))}</span></div>`;
   const dayOvr = FREE && (dateKey(day) in ovrFree);
-  for(const x of slotsOfDay(day)){
+  for(const x of slotsOfDay(day, true)){
     const end = x.b, k = x.key;
     const isCur = cur && cur.slot.key === k;
     if(!lineDone && !isCur && t0 + x.a*60000 > now){ dh += nowLine(); lineDone = true; }
@@ -412,24 +492,7 @@ function render(){
       </div>${chk}</div>`;
   }
   if(!lineDone) dh += nowLine();
-  if(dayDetail){
-    // 자세히 보기: 교시 사이 자유 시간 + 그날 밤 취침
-    const list = slotsOfDay(day);
-    const gaps = [];
-    for(let i=1; i<list.length; i++){ const g0 = list[i-1].b, g1 = list[i].a; if(g1 - g0 >= 10) gaps.push([g0, g1]); }
-    if(gaps.length){
-      // 자유 시간 칸을 시간 순서 자리에 끼워 넣기 위해 다시 그림
-      dh = dh.replace(/<div class="item [^"]*" data-d="\d+"\s*(?:data-r="\d+")?\s*data-k="([^"]+)">/g, (m, k) => {
-        const x = list.find(y => y.key === k), g = x && gaps.find(gp => gp[1] === x.a);
-        return (g ? `<div class="item gap"><div class="tm mono">${fmt(g[0])}<small>${fmt(g[1])}</small></div><div class="gap-t">자유 시간 ${g[1]-g[0] >= 60 ? Math.floor((g[1]-g[0])/60) + "시간 " : ""}${(g[1]-g[0])%60 ? (g[1]-g[0])%60 + "분" : ""}</div><span></span></div>` : "") + m;
-      });
-    }
-    const sl = sleepOf(day), lastEnd = list.length ? list[list.length-1].b : null;
-    const slStart = 1440 + dayCut();
-    if(lastEnd != null && slStart - lastEnd >= 10) dh += `<div class="item gap"><div class="tm mono">${fmt(lastEnd)}<small>${fmt(slStart)}</small></div><div class="gap-t">자유 시간</div><span></span></div>`;
-    dh += `<div class="item sleep ${sleepNow(now) && sleepNow(now).start === sl.start ? "cur" : ""}" id="sleepItem"><div class="tm mono">${fmt(slStart)}<small>${sl.end ? fmt(sl.endMin) : "-"}</small></div>
-      <div class="blk sleep-blk"><div class="bh"><b>취침</b><span class="ph">잠금 해제</span></div><div class="bg">${sl.end ? `다음 날 첫 교시 ${fmt(sl.endMin)}까지 · ${Math.round((sl.end - sl.start)/3600000*10)/10}시간` : "다음 날 교시 없음"} · 눌러서 시각 바꾸기</div></div><span></span></div>`;
-  }
+  dh += nightDay(day, selDay, cur, gm, now);
   if(FREE && editing) dh += `<button type="button" class="ghost wide-add" data-dayedit="${selDay}">${DAYS[selDay]}요일 일정 고치기</button>`;
   $("dayList").innerHTML = dh || `<div class="muted pad">이날은 교시가 없어</div>`;
   if(view === "day" && !scrolledOnce){
@@ -467,9 +530,7 @@ function applyTimetable(d){
   if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
   if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
   if(d.set && typeof d.set === "object") set = Object.assign({}, set, d.set);
-  if(Array.isArray(d.baseFull) && d.baseFull.length >= 21 && d.baseFull.length <= FULL_TIMES.length){
-    baseFull = d.baseFull.map(r => r.slice()); while(baseFull.length < FULL_TIMES.length) baseFull.push(Array(7).fill(""));
-  }
+  if(Array.isArray(d.baseFull) && d.baseFull.length >= FULL_TIMES.length) baseFull = d.baseFull.slice(0, FULL_TIMES.length);
   if(Array.isArray(d.free) && d.free.length === 7) free = d.free;
   if(d.ovrFree && typeof d.ovrFree === "object") ovrFree = d.ovrFree;
   if(Array.isArray(d.subjects) && d.subjects.length) subjects = d.subjects;
@@ -521,13 +582,16 @@ function guarded(title, mutate, done){
 
 /* ============ 편집 ============ */
 let edTarget = null, edPick = null;
-function openEdit(d, r){
-  const day = weekDates(studyDay())[d], k = gkey(day, r);
-  edTarget = {d, r, day, k};
-  const curS = subjectAt(day, r), baseS = gridBase()[r][d];
+function openEdit(d, r, n){
+  const day = weekDates(studyDay())[d], night = n != null;
+  const k = night ? nkey(day, n) : gkey(day, r);
+  const label = night ? `${pad(NIGHT_H0 + n)}시 (밤)` : gridRows()[r].label;
+  edTarget = {d, r, n, day, k, label, night,
+    setBase: v => { if(night){ if(!Array.isArray(set.night) || set.night.length !== 7) set.night = DAYS.map(() => Array(NIGHT_N).fill("취침")); set.night[d][n] = v; } else gridBase()[r][d] = v; },
+    getBase: () => night ? nightBase(d, n) : gridBase()[r][d]};
+  const curS = night ? nightSubj(day, n) : subjectAt(day, r), baseS = edTarget.getBase();
   edPick = curS;
-  const rt = gridRows()[r];
-  $("edTitle").textContent = `${DAYS[d]} ${md(day)} · ${rt.label}`;
+  $("edTitle").textContent = `${DAYS[d]} ${md(day)} · ${label}`;
   $("edInfo").textContent = (k in ovr) ? `매주 원래 칸: ${baseS || "빈칸"}` : "";
   $("edOnceLabel").textContent = `이번 주만`;
   $("edCustom").value = "";
@@ -548,15 +612,14 @@ $("edChips").addEventListener("click", e => {
 $("edCustom").addEventListener("input", e => { const v = e.target.value.trim(); if(v){ edPick = v; drawChips(); } });
 $("dlgEdit").addEventListener("close", () => {
   const act = $("dlgEdit").returnValue; if(!edTarget) return;
-  const {d, r, k} = edTarget;
+  const {d, k, label, setBase, getBase} = edTarget;
   edTarget = null;
   if(act === "save"){
     const scope = document.querySelector('input[name=scope]:checked').value, pick = edPick;
     guarded("시간표 바꾸기", () => {
-      const g = gridBase();
-      if(scope === "perm"){ g[r][d] = pick; delete ovr[k]; }
-      else { if(pick === g[r][d]) delete ovr[k]; else ovr[k] = pick; }
-    }, () => toast(scope === "perm" ? `매주 ${DAYS[d]} ${gridRows()[r].label} → ${pick||"빈칸"}` : `이번 주만 → ${pick||"빈칸"}`));
+      if(scope === "perm"){ setBase(pick); delete ovr[k]; }
+      else { if(pick === getBase()) delete ovr[k]; else ovr[k] = pick; }
+    }, () => toast(scope === "perm" ? `매주 ${DAYS[d]} ${label} → ${pick||"빈칸"}` : `이번 주만 → ${pick||"빈칸"}`));
   }else if(act === "revert"){ guarded("원래대로 돌리기", () => { delete ovr[k]; }, () => toast("원래대로 돌렸어")); }
 });
 function onCell(e){
@@ -573,9 +636,12 @@ function onCell(e){
     if(g){ g.done = g.done ? null : k; save(); render(); }
     return;
   }
+  if(e.target.closest("[data-nt]")){ nightOpen = !nightOpen; localStorage.setItem("tt.nightOpen", nightOpen ? "1" : "0"); render(); return; }
   const de = e.target.closest("[data-dayedit]");
   if(de){ openDayEdit(+de.dataset.dayedit); return; }
   if(!editing) return;
+  const ne = e.target.closest("[data-n]");
+  if(ne){ openEdit(+ne.dataset.d, null, +ne.dataset.n); return; }
   if(layout() === "free"){ const el = e.target.closest("[data-d]"); if(el) openDayEdit(+el.dataset.d); return; }
   const el = e.target.closest("[data-r]"); if(!el) return;
   openEdit(+el.dataset.d, +el.dataset.r);
@@ -658,22 +724,6 @@ $("deRevert").onclick = () => {
 };
 $("deCancel").onclick = () => $("dlgDay").close();
 
-/* ============ 자세히 보기 · 취침 ============ */
-let dayDetail = localStorage.getItem("tt.dayDetail") === "1";
-$("dayDetail").onclick = () => { dayDetail = !dayDetail; localStorage.setItem("tt.dayDetail", dayDetail ? "1" : "0"); render(); };
-const min2t = m => pad(Math.floor(m/60) % 24) + ":" + pad(m % 60);
-function saveSleep(v){
-  const [h, m] = String(v || "").split(":").map(Number);
-  if(!Number.isFinite(h)){ toast("시각을 넣어 줘"); return false; }
-  const t = h*60 + (m || 0);
-  if(t > 480){ toast("취침 시작은 00:00~08:00 사이로 정해 줘"); return false; }
-  guarded("취침 시각 바꾸기", () => { set.sleepAt = t; }, () => { drawSet(); toast(`취침 시작 ${min2t(t)}`); });
-  return true;
-}
-$("dayList").addEventListener("click", e => { if(e.target.closest("#sleepItem")){ $("slTime2").value = min2t(dayCut()); $("dlgSleep").showModal(); } });
-$("slSave").onclick = () => { if(saveSleep($("slTime2").value)) $("dlgSleep").close(); };
-$("slCancel").onclick = () => $("dlgSleep").close();
-$("slTime").addEventListener("change", e => saveSleep(e.target.value));
 
 /* ============ 보기 전환 ============ */
 $("tabWeek").onclick = () => { view = "week"; render(); };
@@ -690,7 +740,6 @@ function goPane(name){
 function drawSet(){
   $("vMode").textContent = layout() === "free" ? "자유 일정은 정한 시간대로" : set.mode === "pomo" ? "뽀모도로" : "50 + 10";
   $("vLayout").textContent = LAYOUTS[layout()];
-  $("slTime").value = min2t(dayCut());
   $("vMotto").textContent = [(set.motto || "").trim() ? "문구" : "", ddays().length ? `D-day ${ddays().length}` : ""].filter(Boolean).join(" · ");
   $("rowFocus").hidden = !APP;
   $("vFocus").textContent = FONTS[fcfg().font].l.replace(/ \(.*\)/, "") + ` · ${fcfg().size}%`;
