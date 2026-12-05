@@ -272,3 +272,12 @@ body.editing .fw-col{cursor:pointer}
 .fc-preview .p-clock{position:absolute;top:6px;left:8px;font-family:var(--fc-font);font-size:max(7px, calc(var(--pv) * .14));opacity:.6}
 .fc-preview .p-bar{display:block;width:min(calc(var(--pv) * 4.2), 88%);height:max(1px, calc(var(--fc-bar-h) * .4));background:color-mix(in srgb, currentColor 18%, transparent);border-radius:4px;overflow:hidden}
 .fc-preview .p-bar i{display:block;width:40%;height:100%;background:var(--fc-accent)}
+
+/* 자세히 보기 · 취침 */
+.day-tools{display:flex;justify-content:flex-end;margin:-6px 0 2px}
+.day-tools .txt{font-size:13px;color:var(--sub);padding:4px 2px}
+.item.gap .gap-t{align-self:center;font-size:13px;color:var(--sub);border-left:2px dotted var(--line);padding:6px 10px}
+.item.gap .tm{color:var(--faint)}
+.sleep-blk{background:#eef0f6;color:#3b4570;cursor:pointer}
+.item.sleep.cur .sleep-blk{box-shadow:inset 0 0 0 1.5px #3b4570}
+.tm-in{width:auto;margin:0;flex:none;font-family:var(--mono)}

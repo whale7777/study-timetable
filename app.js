@@ -64,9 +64,11 @@ const fmt = m => { m = ((m%1440)+1440)%1440; return pad(Math.floor(m/60))+":"+pa
 const md = dt => `${dt.getMonth()+1}/${dt.getDate()}`;
 
 // 새벽 3시 전이면 전날 칸으로 본다
+// 하루가 바뀌는 시각 = 취침 시작 (분, 기본 03:00). 이 시각 전의 새벽은 전날로 침
+const dayCut = () => { const v = +(set && set.sleepAt); return Number.isFinite(v) && v >= 0 && v <= 480 ? v : 180; };
 function studyDay(now = new Date()){
   let day = midnight(now);
-  if(now.getHours() < 3) day = addDays(day, -1);
+  if(now.getHours()*60 + now.getMinutes() < dayCut()) day = addDays(day, -1);
   return day;
 }
 function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_,i)=>addDays(mon,i)); }
@@ -85,7 +87,7 @@ function weekDates(day){ const mon = addDays(day, -dow(day)); return DAYS.map((_
 /* ============ 시간표 형태 ============ */
 // school: 학교 시간은 비움(처음 시간표) · full: 하루 전체 1시간 칸(방학용) · free: 요일별 자유 일정
 const LAYOUTS = {school:"학교 시간 비우기", full:"하루 전체 1시간 칸", free:"자유 일정"};
-const FULL_TIMES = Array.from({length:21}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 02시
+const FULL_TIMES = Array.from({length:26}, (_, i) => i + 6).map(h => ({label: pad(h%24) + "시", hour: h}));   // 06시 ~ 다음날 07시 (취침 시각에 맞춰 일부만 보임)
 const layout = () => LAYOUTS[set.layout] ? set.layout : "school";
 /* 과목 목록: {n:이름, c:색, k:"study"(공부)|"fixed"(일정), lock:공부 잠금 여부} — 사용자가 추가·수정 */
 const SWATCH = {blue:["#e3ebfa","#2754b8"], orange:["#fbe5dc","#b2431c"], purple:["#efe4f6","#7a3aa0"], green:["#e0f1e6","#25744a"],
@@ -126,6 +128,8 @@ function defaultFree(){
     return out;
   });
 }
+if(Array.isArray(baseFull) && baseFull.length < FULL_TIMES.length && baseFull.length >= 21)    // 예전 21줄 → 늘어난 줄은 빈칸
+  while(baseFull.length < FULL_TIMES.length) baseFull.push(Array(7).fill(""));
 if(!Array.isArray(baseFull) || baseFull.length !== FULL_TIMES.length) baseFull = null;
 if(!Array.isArray(free) || free.length !== 7) free = null;
 function ensureLayoutData(){
@@ -149,7 +153,14 @@ function studyPhases(a){
     : [{t:"study",a,b:a+50},{t:"break",a:a+50,b:a+60}];
 }
 // 1시간 칸 하나 (학교 시간 비우기 / 하루 전체)
+// 이 줄이 하루 안(취침 시작 ~ 다음 날 취침 시작)에 드는지
+function rowVisible(r){
+  const rt = gridRows()[r]; if(!rt) return false;
+  const t = rt.start != null ? rt.start : rt.hour*60;
+  return t >= dayCut() && t < 1440 + dayCut();
+}
 function slotOf(day, r){
+  if(!rowVisible(r)) return null;
   const s = subjectAt(day, r);
   if(!s) return null;
   const d = dow(day), rt = gridRows()[r], key = gkey(day, r);
@@ -160,6 +171,21 @@ function slotOf(day, r){
 }
 function freeList(day){ const k = dateKey(day); return (k in ovrFree) ? ovrFree[k] : ((free && free[dow(day)]) || []); }
 // 그날 교시 목록 (시간 순). 이어지는 고정 일정(학원 18~22 등)은 하나로 합침
+// 취침: 그날 밤 취침 시작(dayCut) ~ 다음 날 첫 교시 시작. 잠금 없음
+function sleepOf(day){
+  const start = day.getTime() + (1440 + dayCut()) * 60000;
+  const next = addDays(day, 1), first = slotsOfDay(next)[0];
+  const end = first ? next.getTime() + first.a * 60000 : null;
+  return {start, end, endMin: first ? first.a : null};
+}
+function sleepNow(now){
+  const sd = studyDay(new Date(now)), prev = addDays(sd, -1);
+  for(const d of [prev, sd]){
+    const s = sleepOf(d);
+    if(now >= s.start && (s.end == null ? now < s.start + 8*3600000 : now < s.end)) return s;
+  }
+  return null;
+}
 function slotsOfDay(day){
   const out = [], t0 = day.getTime();
   const add = x => {
@@ -279,9 +305,16 @@ function render(){
     $("nowSub").innerHTML = `<span class="mono">${fmt(fixedNow.end)}</span>까지`;
     $("nowBar").style.width = "0";
   }else{
-    $("nowVal").textContent = "쉬는 시간";
-    $("nowSub").textContent = "지금은 교시가 없어";
-    $("nowBar").style.width = "0";
+    const sl = sleepNow(now);
+    if(sl){
+      $("nowVal").innerHTML = `취침 <span class="brk">잠금 해제</span>`;
+      $("nowSub").innerHTML = sl.end ? `<span class="mono">${fmt(sl.endMin)}</span> 첫 교시까지` : "다음 교시 없음";
+      $("nowBar").style.width = "0";
+    }else{
+      $("nowVal").textContent = "쉬는 시간";
+      $("nowSub").textContent = "지금은 교시가 없어";
+      $("nowBar").style.width = "0";
+    }
   }
   if(next){
     const mins = Math.round((next.ms-now)/60000);
@@ -301,6 +334,8 @@ function render(){
   document.body.classList.toggle("editing", editing);
 
   $("tabWeek").classList.toggle("on", view==="week");
+  $("dayDetail").textContent = dayDetail ? "간단히 보기" : "자세히 보기";
+  $("cutNote").textContent = `${min2t(dayCut())} 전 새벽 교시는 전날 칸에 들어가 있어.`;
   $("tabDay").classList.toggle("on", view==="day");
   $("weekView").hidden = view!=="week";
   $("dayView").hidden = view!=="day";
@@ -313,6 +348,7 @@ function render(){
     const rows = gridRows();
     let h = "<thead><tr><th class='t'></th>" + wk.map((dt,i)=>`<th class="${i===td?'today':''}"><span>${DAYS[i]}</span><b>${dt.getDate()}</b></th>`).join("") + "</tr></thead><tbody>";
     rows.forEach((rt, r) => {
+      if(!rowVisible(r)) return;
       h += `<tr><td class="t">${rt.label.replace("시","")}</td>`;
       wk.forEach((dt, d) => {
         const x = slotOf(dt, r), k = gkey(dt, r), isOvr = k in ovr;
@@ -376,6 +412,24 @@ function render(){
       </div>${chk}</div>`;
   }
   if(!lineDone) dh += nowLine();
+  if(dayDetail){
+    // 자세히 보기: 교시 사이 자유 시간 + 그날 밤 취침
+    const list = slotsOfDay(day);
+    const gaps = [];
+    for(let i=1; i<list.length; i++){ const g0 = list[i-1].b, g1 = list[i].a; if(g1 - g0 >= 10) gaps.push([g0, g1]); }
+    if(gaps.length){
+      // 자유 시간 칸을 시간 순서 자리에 끼워 넣기 위해 다시 그림
+      dh = dh.replace(/<div class="item [^"]*" data-d="\d+"\s*(?:data-r="\d+")?\s*data-k="([^"]+)">/g, (m, k) => {
+        const x = list.find(y => y.key === k), g = x && gaps.find(gp => gp[1] === x.a);
+        return (g ? `<div class="item gap"><div class="tm mono">${fmt(g[0])}<small>${fmt(g[1])}</small></div><div class="gap-t">자유 시간 ${g[1]-g[0] >= 60 ? Math.floor((g[1]-g[0])/60) + "시간 " : ""}${(g[1]-g[0])%60 ? (g[1]-g[0])%60 + "분" : ""}</div><span></span></div>` : "") + m;
+      });
+    }
+    const sl = sleepOf(day), lastEnd = list.length ? list[list.length-1].b : null;
+    const slStart = 1440 + dayCut();
+    if(lastEnd != null && slStart - lastEnd >= 10) dh += `<div class="item gap"><div class="tm mono">${fmt(lastEnd)}<small>${fmt(slStart)}</small></div><div class="gap-t">자유 시간</div><span></span></div>`;
+    dh += `<div class="item sleep ${sleepNow(now) && sleepNow(now).start === sl.start ? "cur" : ""}" id="sleepItem"><div class="tm mono">${fmt(slStart)}<small>${sl.end ? fmt(sl.endMin) : "-"}</small></div>
+      <div class="blk sleep-blk"><div class="bh"><b>취침</b><span class="ph">잠금 해제</span></div><div class="bg">${sl.end ? `다음 날 첫 교시 ${fmt(sl.endMin)}까지 · ${Math.round((sl.end - sl.start)/3600000*10)/10}시간` : "다음 날 교시 없음"} · 눌러서 시각 바꾸기</div></div><span></span></div>`;
+  }
   if(FREE && editing) dh += `<button type="button" class="ghost wide-add" data-dayedit="${selDay}">${DAYS[selDay]}요일 일정 고치기</button>`;
   $("dayList").innerHTML = dh || `<div class="muted pad">이날은 교시가 없어</div>`;
   if(view === "day" && !scrolledOnce){
@@ -413,7 +467,9 @@ function applyTimetable(d){
   if(Array.isArray(d.base) && d.base.length === DEFAULT.length) base = d.base;
   if(d.ovr && typeof d.ovr === "object") ovr = d.ovr;
   if(d.set && typeof d.set === "object") set = Object.assign({}, set, d.set);
-  if(Array.isArray(d.baseFull) && d.baseFull.length === FULL_TIMES.length) baseFull = d.baseFull;
+  if(Array.isArray(d.baseFull) && d.baseFull.length >= 21 && d.baseFull.length <= FULL_TIMES.length){
+    baseFull = d.baseFull.map(r => r.slice()); while(baseFull.length < FULL_TIMES.length) baseFull.push(Array(7).fill(""));
+  }
   if(Array.isArray(d.free) && d.free.length === 7) free = d.free;
   if(d.ovrFree && typeof d.ovrFree === "object") ovrFree = d.ovrFree;
   if(Array.isArray(d.subjects) && d.subjects.length) subjects = d.subjects;
@@ -421,12 +477,14 @@ function applyTimetable(d){
 const pickTimetable = d => ({base: d.base, ovr: d.ovr, set: d.set, baseFull: d.baseFull, free: d.free, ovrFree: d.ovrFree, subjects: d.subjects});
 
 /* ============ 잠금 중 시간표 고치기: 공부 잠금 시간이 줄면 해제 코드 ============ */
-// 앞으로 8일 동안 잠기는 구간 [[시작ms, 끝ms]] (앱 잠금 서비스가 쓰는 것과 같은 규칙)
+// 앞으로 6일 동안 잠기는 구간 [[시작ms, 끝ms]] (앱 잠금 서비스가 쓰는 것과 같은 규칙)
 function lockCover(){
   const now = Date.now(), brk = localStorage.getItem("tt.lockBreak") !== "0";
   const out = [];
-  TT.phases(now, now + 8*86400000).forEach(p => {
+  const end = now + 6*86400000;            // 계산 범위(어제~7일 뒤) 안쪽만 비교해서 끝자락 차이로 헛경보가 안 나게
+  TT.phases(now, end).forEach(p => {
     if(!locks(p.s) || (p.t !== "study" && !brk)) return;
+    p = Object.assign({}, p, {end: Math.min(p.end, end)});
     const a = Math.max(p.ms, now), last = out[out.length-1];
     if(last && a <= last[1] + 1000) last[1] = Math.max(last[1], p.end); else out.push([a, p.end]);
   });
@@ -530,7 +588,7 @@ $("editDone").onclick = () => { editing = false; render(); };
 
 /* ============ 자유 일정: 하루 일정 고치기 ============ */
 let deDay = 0, deList = [];
-const hm2min = v => { const [h, m] = String(v || "0:0").split(":").map(Number); let t = h*60 + (m || 0); if(h < 3) t += 1440; return t; };   // 새벽 0~2시는 전날 밤으로
+const hm2min = v => { const [h, m] = String(v || "0:0").split(":").map(Number); let t = h*60 + (m || 0); if(t < dayCut()) t += 1440; return t; };   // 취침 시작 전 새벽은 전날 밤으로
 const min2hm = t => pad(Math.floor(t/60) % 24) + ":" + pad(t % 60);
 function openDayEdit(d){
   deDay = d;
@@ -600,6 +658,23 @@ $("deRevert").onclick = () => {
 };
 $("deCancel").onclick = () => $("dlgDay").close();
 
+/* ============ 자세히 보기 · 취침 ============ */
+let dayDetail = localStorage.getItem("tt.dayDetail") === "1";
+$("dayDetail").onclick = () => { dayDetail = !dayDetail; localStorage.setItem("tt.dayDetail", dayDetail ? "1" : "0"); render(); };
+const min2t = m => pad(Math.floor(m/60) % 24) + ":" + pad(m % 60);
+function saveSleep(v){
+  const [h, m] = String(v || "").split(":").map(Number);
+  if(!Number.isFinite(h)){ toast("시각을 넣어 줘"); return false; }
+  const t = h*60 + (m || 0);
+  if(t > 480){ toast("취침 시작은 00:00~08:00 사이로 정해 줘"); return false; }
+  guarded("취침 시각 바꾸기", () => { set.sleepAt = t; }, () => { drawSet(); toast(`취침 시작 ${min2t(t)}`); });
+  return true;
+}
+$("dayList").addEventListener("click", e => { if(e.target.closest("#sleepItem")){ $("slTime2").value = min2t(dayCut()); $("dlgSleep").showModal(); } });
+$("slSave").onclick = () => { if(saveSleep($("slTime2").value)) $("dlgSleep").close(); };
+$("slCancel").onclick = () => $("dlgSleep").close();
+$("slTime").addEventListener("change", e => saveSleep(e.target.value));
+
 /* ============ 보기 전환 ============ */
 $("tabWeek").onclick = () => { view = "week"; render(); };
 $("tabDay").onclick = () => { view = "day"; render(); };
@@ -615,6 +690,7 @@ function goPane(name){
 function drawSet(){
   $("vMode").textContent = layout() === "free" ? "자유 일정은 정한 시간대로" : set.mode === "pomo" ? "뽀모도로" : "50 + 10";
   $("vLayout").textContent = LAYOUTS[layout()];
+  $("slTime").value = min2t(dayCut());
   $("vMotto").textContent = [(set.motto || "").trim() ? "문구" : "", ddays().length ? `D-day ${ddays().length}` : ""].filter(Boolean).join(" · ");
   $("rowFocus").hidden = !APP;
   $("vFocus").textContent = FONTS[fcfg().font].l.replace(/ \(.*\)/, "") + ` · ${fcfg().size}%`;
