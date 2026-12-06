@@ -570,7 +570,7 @@ function restoreState(j){ const o = JSON.parse(j); base = o.base; ovr = o.ovr; b
 const lockOn = () => !!(window.ttLockGuard && window.ttLockGuard.on());
 // mutate(): 상태를 바꾸는 함수 (다시 실행해도 같은 결과여야 함). 잠금 시간이 줄면 되돌리고 코드를 물음
 function guarded(title, mutate, done){
-  const commit = () => { save(); render(); scheduleNative(); if(done) done(); };
+  const commit = () => { localStorage.removeItem("tt.ttPending"); save(); render(); scheduleNative(); if(done) done(); };
   if(!lockOn()){ mutate(); commit(); return true; }
   const snap = TT_STATE(), before = lockCover();
   mutate();
@@ -1230,6 +1230,12 @@ function toast(msg, sticky){
 /* ============ 앱(APK)에서 쓰는 연결고리 ============ */
 window.TT = {
   getData: () => ({base, ovr, set, done, goals, baseFull, free, ovrFree, subjects, lock: window.ttLockData ? window.ttLockData() : undefined}),
+  // 동기화로 올릴 내용: 이 기기에서 보류 중인 시간표가 있으면 그걸로 (서버·다른 기기를 옛 시간표로 되돌리지 않게)
+  syncData(){
+    const d = TT.getData(), p = JSON.parse(localStorage.getItem("tt.ttPending") || "null");
+    if(p) for(const k of Object.keys(p)) if(p[k] !== undefined) d[k] = k === "set" ? Object.assign({}, d.set, p.set) : p[k];
+    return d;
+  },
   apply(d, noGuard){                                   // 서버에서 받은 설정 적용
     // 시간표 부분: 잠금 켜진 폰에서 잠금 시간이 줄어드는 변경이면 보류 (해제 코드로 적용)
     if(!noGuard && lockOn()){
@@ -1242,7 +1248,7 @@ window.TT = {
         // 다른 기기에서 해제 코드를 넣고 바꾼 거면 바로 적용, 아니면 보류
         (window.ttGrantCheck ? window.ttGrantCheck(at) : Promise.resolve(false)).then(ok => {
           if(ok){ TT.applyPendingTimetable(); toast("다른 기기에서 해제 코드로 바꾼 시간표를 적용했어"); }
-          else{ if(window.ttOnSave) window.ttOnSave(); toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 보류했어 (설정 › 공부 잠금)"); }
+          else toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 이 기기에선 보류했어 (설정 › 공부 잠금)");
         });
       }
     }else applyTimetable(d);
