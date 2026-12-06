@@ -48,8 +48,11 @@ function show(code){
     <h1>해제 코드</h1>
     <p class="muted">아래 버튼을 누르고 있는 동안만 보입니다. 손을 떼거나 다른 창으로 가면 사라집니다. 대소문자·기호를 구분합니다.</p>
     <canvas id="cv" width="800" height="300"></canvas>
-    <div class="muted" id="left"></div></div>
+    <div class="muted" id="left"></div>
+    <p class="muted" id="acct"></p></div>
     <div class="foot"><button class="hold" id="peek"><i></i><span>누르고 있는 동안 보기</span></button></div>`;
+  SB.auth.getSession().then(({data}) => { const e = data.session && data.session.user.email || "";
+    $("acct").innerHTML = `이 코드는 <b>${e.replace(/@pyclass\.site$/, "").replace(/[<>&]/g, "")}</b> 계정 전용입니다. 앱도 같은 계정으로 로그인돼 있어야 합니다.`; });
   const cv = $("cv"), ctx = cv.getContext("2d");
   const blank = () => { ctx.clearRect(0,0,cv.width,cv.height); ctx.fillStyle="#fafafa"; ctx.fillRect(0,0,cv.width,cv.height);
     ctx.fillStyle="#bbb"; ctx.font="28px sans-serif"; ctx.textAlign="center"; ctx.fillText(Date.now() > until ? "만료됐습니다" : "가려짐", 400, 160); };
