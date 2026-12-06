@@ -519,9 +519,11 @@ function render(){
   const hm = m => `${Math.floor(m/60) ? Math.floor(m/60) + "시간 " : ""}${Math.round(m%60)}분`;
   const realMin = loggedMin(today.getTime() + dayCut()*60000, today.getTime() + (1440 + dayCut())*60000) / 60000;
   drawTimer();
-  $("totals").innerHTML = `<div class="tot-day">오늘 잰 공부 <b class="mono">${hm(realMin)}</b> · 계획 <b class="mono">${hm(todayMin)}</b>${todayLeft > 0 ? ` (남은 계획 ${hm(todayLeft)})` : ""}</div><div class="tot-h"><span>이번 주</span><b class="mono">${APP ? `${totalDone}/${total}` : total}</b><span>교시</span></div>`
+  const dGoal = goalOfDay(dateKey(today));
+  $("totals").innerHTML = `<div class="tot-day">오늘 잰 공부 <b class="mono">${hm(realMin)}</b>${dGoal ? ` / 목표 <b class="mono">${hm(dGoal)}</b> <button type="button" class="txt" id="goalEdit">바꾸기</button>` : ` · 계획 <b class="mono">${hm(todayMin)}</b> <button type="button" class="txt" id="goalEdit">목표 정하기</button>`}${todayLeft > 0 ? ` (남은 계획 ${hm(todayLeft)})` : ""}</div><div class="tot-h"><span>이번 주</span><b class="mono">${APP ? `${totalDone}/${total}` : total}</b><span>교시</span></div>`
     + `<div class="tot-l">` + names.map(s=>`<span><i class="dot" style="background:${ink(s)}"></i>${esc(s)} <b class="mono">${APP ? `${fin[s]||0}/` : ""}${cnt[s]}</b></span>`).join("") + `</div>`;
 }
+document.addEventListener("click", e => { if(e.target.id === "goalEdit") askDayGoal(true); });
 // 과목 색: 칸 바탕(f) + 글자·점(k)
 const PALETTE = {수학:["#e3ebfa","#2754b8"],물리:["#fbe5dc","#b2431c"],화학:["#efe4f6","#7a3aa0"],생물:["#e0f1e6","#25744a"],
                  지구과학:["#f5eccb","#8a6a0c"],자율:["#ececec","#4a4a4a"]};
@@ -1317,17 +1319,40 @@ function drawTimer(){
   $("tmrSubj").textContent = on ? timer.s : "";
   $("tmrSubj").hidden = !on;
   $("tmrT").textContent = on ? hms(Date.now() - timer.a) : "";
+  $("tmr").classList.toggle("lk", on && timer.lockUntil > Date.now());
   $("tmrT").hidden = !on;
   const ws = weekStartMs();
   $("tmrWk").innerHTML = `이번 주 <b>${hmText(loggedMin(ws, ws + 7*86400000))}</b> ›`;
 }
-function startTimer(s){
-  timer = {a: Date.now(), s: s || guessSubject()};
-  store.set("tt.timer", timer); localStorage.setItem("tt.timerLast", timer.s);
-  drawTimer(); render(); toast(`${timer.s} 공부 시작`);
+// 숫자 고르기 창 (분 단위)
+function pickMinutes({title, info, val, min = 10, max = 900, fmt = m => hmText(m*60000)}){
+  return new Promise(res => {
+    let v = val;
+    const draw = () => { $("pkVal").textContent = fmt(v); $("pkOk").textContent = "정하기"; };
+    $("pkTitle").textContent = title; $("pkInfo").textContent = info || "";
+    $("pkStep").onclick = e => { const b = e.target.closest("[data-d]"); if(b){ v = Math.max(min, Math.min(max, v + +b.dataset.d)); draw(); } };
+    $("dlgPick").onclose = () => res($("dlgPick").returnValue === "ok" ? v : null);
+    $("dlgPick").returnValue = ""; draw(); $("dlgPick").showModal();
+  });
 }
-function stopTimer(){
+async function startTimer(s){
+  // 집중 잠금: 정한 시간 동안은 교시가 아니어도 잠김 (일찍 끄려면 미션/코드)
+  let lockMin = 0;
+  if(APP && set.timerLock){
+    lockMin = await pickMinutes({title: "얼마 동안 집중?", info: "이 시간 동안은 허용한 앱만 열려. 일찍 끄려면 미션을 해야 해.", val: +localStorage.getItem("tt.timerLockMin") || 50, min: 10, max: 240});
+    if(lockMin == null) return;
+    localStorage.setItem("tt.timerLockMin", lockMin);
+  }
+  timer = {a: Date.now(), s: s || guessSubject(), lockUntil: lockMin ? Date.now() + lockMin*60000 : 0};
+  store.set("tt.timer", timer); localStorage.setItem("tt.timerLast", timer.s);
+  drawTimer(); render(); scheduleNative(); toast(lockMin ? `${timer.s} 집중 ${lockMin}분 · 잠금 시작` : `${timer.s} 공부 시작`);
+}
+function stopTimer(force){
   if(!timer) return;
+  if(!force && timer.lockUntil > Date.now() && window.ttLockGuard){
+    window.ttLockGuard.ask(`집중 잠금 ${hmText(timer.lockUntil - Date.now())} 일찍 끝내기`, () => stopTimer(true));
+    return;
+  }
   const b = Date.now(), len = b - timer.a;
   if(len >= 60000){
     if(len > 6*MS_H && !confirm(`${hmText(len)} 동안 켜져 있었어. 끄는 걸 잊은 거면 '취소'를 눌러 버려. 그대로 기록할까?`)){ timer = null; store.set("tt.timer", null); drawTimer(); return; }
@@ -1338,7 +1363,7 @@ function stopTimer(){
     toast(`${timer.s} ${hmText(len)} 기록했어`);
   }else toast("1분이 안 돼서 기록 안 했어");
   timer = null; store.set("tt.timer", null);
-  save(); drawTimer(); render();
+  save(); drawTimer(); render(); scheduleNative();
 }
 $("tmrGo").onclick = () => timer ? stopTimer() : startTimer();
 $("tmrSubj").onclick = () => {
@@ -1352,6 +1377,35 @@ $("dlgTmrSubj").addEventListener("close", () => {
 });
 setInterval(() => { if(timer && !document.hidden) $("tmrT").textContent = hms(Date.now() - timer.a); }, 1000);
 
+/* 오늘 목표 시간: 하루 처음 열 때 한 번 물어봄 */
+const dayGoals = () => (set.dayGoal && typeof set.dayGoal === "object" ? set.dayGoal : {});
+const goalOfDay = dk => dayGoals()[dk] || 0;
+async function askDayGoal(force){
+  const dk = dateKey(studyDay());
+  if(!force && (goalOfDay(dk) || localStorage.getItem("tt.goalAsked") === dk || new Date().getHours() < 5)) return;
+  localStorage.setItem("tt.goalAsked", dk);
+  const plan = Math.round(plannedMin(studyDay()) / 10) * 10;
+  const last = Object.values(dayGoals()).slice(-1)[0];
+  const v = await pickMinutes({title: "오늘 몇 시간 공부할래?", info: `시간표 계획은 ${hmText(plan*60000)}. 공부 타이머로 잰 시간이랑 비교해 줄게.`, val: goalOfDay(dk) || last || plan || 240, min: 30, max: 900});
+  if(v == null) return;
+  const g = Object.assign({}, dayGoals(), {[dk]: v});
+  const cut = dateKey(addDays(studyDay(), -120));
+  for(const k of Object.keys(g)) if(k < cut) delete g[k];
+  set.dayGoal = g; save(); render();
+}
+setTimeout(() => { if(!document.hidden) askDayGoal(); }, 1500);
+document.addEventListener("visibilitychange", () => { if(!document.hidden) setTimeout(askDayGoal, 800); });
+
+/* 잠깐 해제·느슨하게 바꾸기 기록 (기기끼리 합쳐짐): {id: {at, k:"quick"|"loosen", m:분, r:이유}} */
+window.ttLogUnlock = (k, m, title) => {
+  const r = window.__lastReason || ""; window.__lastReason = "";
+  const log = Object.assign({}, set.ulog || {});
+  log[gid()] = {at: Date.now(), k, m: m || 0, r: r.slice(0, 120), t: String(title || "").slice(0, 40)};
+  const cut = Date.now() - 120*86400000;
+  for(const [id, x] of Object.entries(log)) if(!x || x.at < cut) delete log[id];
+  set.ulog = log; save();
+};
+
 /* 주별 통계 */
 var stWeek = 0;                                        // 0 = 이번 주, -1 = 지난주 …
 $("tmrWk").onclick = () => { stWeek = 0; drawStats(); $("dlgStats").showModal(); };
@@ -1359,11 +1413,13 @@ $("stClose").onclick = () => $("dlgStats").close();
 $("stPrev").onclick = () => { stWeek--; drawStats(); };
 $("stNext").onclick = () => { if(stWeek < 0){ stWeek++; drawStats(); } };
 function plannedMin(day){ return slotsOfDay(day).flatMap(x => x.phases).filter(p => p.t === "study").reduce((m, p) => m + (p.b - p.a), 0); }
+function goalMs(dt){ const g = goalOfDay(dateKey(dt)); return (g || plannedMin(dt)) * 60000; }
 function drawStats(){
   const base = addDays(studyDay(), stWeek*7), wk = weekDates(base), ws = weekStartMs(base), we = ws + 7*86400000;
   $("stRange").textContent = `${md(wk[0])} – ${md(wk[6])}`;
+  setTimeout(() => drawAppStats(ws, we), 0);
   $("stNext").disabled = stWeek >= 0; $("stNext").style.visibility = stWeek >= 0 ? "hidden" : "";
-  const days = wk.map((dt, i) => ({dt, ms: loggedMin(ws + i*86400000, ws + (i+1)*86400000), plan: plannedMin(dt)*60000}));
+  const days = wk.map((dt, i) => ({dt, ms: loggedMin(ws + i*86400000, ws + (i+1)*86400000), plan: goalMs(dt)}));
   const total = days.reduce((m, x) => m + x.ms, 0), plan = days.reduce((m, x) => m + x.plan, 0);
   const prev = loggedMin(ws - 7*86400000, ws), diff = total - prev;
   // 요일별 막대 (잰 시간, 계획은 테두리)
@@ -1394,17 +1450,69 @@ function drawStats(){
   const pct = plan ? Math.round(total/plan*100) : null;
   $("stBody").innerHTML = `
     <div class="st-big"><b>${hmText(total)}</b><span>${plan ? `계획 ${hmText(plan)}의 ${pct}%` : ""}${prev || total ? ` · 지난주보다 ${diff >= 0 ? "+" : "−"}${hmText(Math.abs(diff))}` : ""}</span></div>
-    <div class="st-h"><span>요일별 (시간)</span><span>점선 = 계획</span></div>
+    ${statTip(total, plan, ws)}
+    <div class="st-h"><span>요일별 (시간)</span><span>점선 = 목표 (안 정한 날은 시간표 계획)</span></div>
     <svg class="st-chart" viewBox="0 0 ${W} ${H}">${bars}</svg>
     <div class="st-h"><span>과목별</span></div>
     ${subs.length ? `<div class="st-sub">${subs.map(([s, ms]) => `<span>${esc(s)}</span><i style="width:${Math.max(2, ms/smax*100)}%;background:${ink(s)}"></i><em>${hmText(ms)}</em>`).join("")}</div>` : `<div class="st-empty">이 주엔 잰 공부가 없어</div>`}
     <div class="st-h"><span>최근 8주</span></div>
     <svg class="st-chart" viewBox="0 0 ${W2} ${H2}">${line}</svg>
+    ${unlockStats(ws, we)}
+    <div id="stApps"></div>
+    <div class="st-h"><span>이번 주 돌아보기</span><span>기기끼리 같이 저장돼</span></div>
+    <textarea class="field st-retro" id="stRetro" placeholder="뭐가 잘 됐고, 뭐가 안 됐어? 다음 주엔 뭘 바꿀래?">${esc((set.retro || {})[dateKey(wk[0])] || "")}</textarea>
     <div class="st-h"><span>기록 ${sessions.length}개</span><span>잘못 잰 건 지울 수 있어</span></div>
     <div class="list st-log">${sessions.slice(0, 50).map(([k, x]) => { const a = new Date(x.a), b = new Date(x.b);
       return `<div class="li"><span>${esc(x.s)} · ${hmText(x.b - x.a)}<small>${DAYS[(a.getDay()+6)%7]} ${pad(a.getHours())}:${pad(a.getMinutes())}–${pad(b.getHours())}:${pad(b.getMinutes())}</small></span><button type="button" class="txt" data-stdel="${k}">지우기</button></div>`; }).join("")}</div>`;
 }
+// 잠깐 해제·느슨하게 바꾼 기록
+function unlockStats(ws, we){
+  const xs = Object.values(set.ulog || {}).filter(x => x && x.at >= ws && x.at < we).sort((a, b) => b.at - a.at);
+  const q = xs.filter(x => x.k === "quick"), l = xs.filter(x => x.k !== "quick");
+  const rs = xs.filter(x => x.r).slice(0, 5);
+  return `<div class="st-h"><span>잠금 푼 기록</span></div>
+    <div class="st-apps"><span>잠깐 해제</span><em>${q.length}번 · ${q.reduce((m, x) => m + (x.m || 0), 0)}분</em><span>느슨하게 바꾸기</span><em>${l.length}번</em></div>
+    ${rs.length ? `<div class="list st-log">${rs.map(x => { const d = new Date(x.at); return `<div class="li"><span>${esc(x.r)}<small>${DAYS[(d.getDay()+6)%7]} ${pad(d.getHours())}:${pad(d.getMinutes())} · ${x.k === "quick" ? `잠깐 해제 ${x.m}분` : esc(x.t || "느슨하게 바꾸기")}</small></span></div>`; }).join("")}</div>` : ""}`;
+}
+// 단계 제안: 많이 풀면 올리기, 2주 연속 잘 지키면 내려 보기 (스스로 줄여 가기)
+function statTip(total, plan, ws){
+  if(!APP || stWeek !== 0 || !TT.lockLevel) return "";
+  const lv = TT.lockLevel(), wk = 7*86400000;
+  const unl = (a, b) => Object.values(set.ulog || {}).filter(x => x && x.at >= a && x.at < b).length;
+  const rate = (a) => { let t = 0, p = 0; weekDates(new Date(a + 86400000)).forEach((dt, i) => { t += loggedMin(a + i*86400000, a + (i+1)*86400000); p += goalMs(dt); }); return p ? t / p : 0; };
+  if(lv === "weak" && unl(ws, ws + wk) >= 7)
+    return `<div class="st-tip"><span>이번 주에 ${unl(ws, ws + wk)}번 풀었어. 잠금을 강하게로 올려 볼래?</span><button type="button" class="ghost" data-lv="strong">올리기</button></div>`;
+  if(lv === "strong" && rate(ws - wk) >= .8 && rate(ws - 2*wk) >= .8 && unl(ws - 2*wk, ws) <= 4)
+    return `<div class="st-tip"><span>2주 연속 목표의 80% 넘게 지켰고 거의 안 풀었어. 약하게로 낮춰 봐도 될 것 같아</span><button type="button" class="ghost" data-lv="weak">낮추기</button></div>`;
+  return "";
+}
+// 이 기기 앱 사용 기록 (교시표 앱 안에만 있음)
+async function drawAppStats(ws, we){
+  const SLp = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.StudyLock;
+  if(!APP || !SLp || !$("stApps")) return;
+  let u; try{ u = await SLp.usage({days: Math.min(21, Math.ceil((Date.now() - ws) / 86400000) + 1)}); }catch{ return; }
+  if(!u || !u.usage || !$("stApps")) return;
+  const skip = k => k === u.self || (u.launchers || {})[k];
+  const per = {}, blk = {};
+  for(const [d, o] of Object.entries(u.usage)){ const t = new Date(d + "T12:00").getTime(); if(t < ws || t >= we) continue; for(const [k, ms] of Object.entries(o)) if(!skip(k)) per[k] = (per[k] || 0) + ms; }
+  for(const [d, o] of Object.entries(u.blocked || {})){ const t = new Date(d + "T12:00").getTime(); if(t < ws || t >= we) continue; for(const [k, n] of Object.entries(o)) blk[k] = (blk[k] || 0) + n; }
+  let night = 0;
+  for(const [d, h] of Object.entries(u.hours || {})){ const t = new Date(d + "T12:00").getTime(); if(t < ws || t >= we + 86400000) continue; for(let i = 0; i < 6; i++) night += +h[i] || 0; }
+  const tot = Object.values(per).reduce((a, b) => a + b, 0);
+  const top = Object.entries(per).sort((a, b) => b[1] - a[1]).slice(0, 6), tb = Object.entries(blk).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const nm = k => esc((u.names || {})[k] || k);
+  $("stApps").innerHTML = `<div class="st-h"><span>이 기기 폰 사용 (공부 앱 포함)</span><span>${hmText(tot)}</span></div>
+    ${top.length ? `<div class="st-apps">${top.map(([k, ms]) => `<span>${nm(k)}</span><em>${hmText(ms)}</em>`).join("")}</div>` : `<div class="st-empty">기록이 아직 없어 (3.2부터 모아)</div>`}
+    <div class="st-apps" style="margin-top:8px"><span>새벽 0~6시 사용</span><em>${hmText(night)}</em></div>
+    ${tb.length ? `<div class="st-h"><span>막혔는데 열려고 한 앱</span></div><div class="st-apps">${tb.map(([k, n]) => `<span>${nm(k)}</span><em>${n}번</em>`).join("")}</div>` : ""}`;
+}
+$("stBody").addEventListener("change", e => {
+  if(e.target.id !== "stRetro") return;
+  const k = dateKey(weekDates(addDays(studyDay(), stWeek*7))[0]);
+  set.retro = Object.assign({}, set.retro || {}, {[k]: e.target.value.trim().slice(0, 1000)}); save();
+});
 $("stBody").addEventListener("click", e => {
+  const lv = e.target.closest("[data-lv]"); if(lv && window.ttSetLevel){ $("dlgStats").close(); window.ttSetLevel(lv.dataset.lv); return; }
   const b = e.target.closest("[data-stdel]"); if(!b) return;
   if(!confirm("이 기록을 지울까?")) return;
   delete studyLog[b.dataset.stdel]; save(); drawStats(); drawTimer(); render();
@@ -1447,6 +1555,9 @@ window.TT = {
   lockLevel: () => ["weak","strong","extreme"].includes(set.lockLevel) ? set.lockLevel : "weak",
   setLockLevel(v){ set.lockLevel = v; save(); render(); },
   setSet(patch){ Object.assign(set, patch); save(); render(); },
+  pickMinutes: o => pickMinutes(o),
+  // 공부 타이머 집중 잠금 구간 (잠금 서비스에 같이 넘김)
+  timerWindow: () => timer && timer.lockUntil > Date.now() ? {s: timer.a, e: timer.lockUntil, t: "집중 · " + timer.s} : null,
   motto: () => (set.motto || "").trim(),
   focusTime: (cur, now) => TT_SET.focusTime(cur, now),
   focusType: () => fcfg().type,

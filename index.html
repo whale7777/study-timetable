@@ -85,6 +85,17 @@
   </div>
 </dialog>
 
+<!-- 오늘 목표 시간 / 집중 타이머 시간 고르기 (같이 씀) -->
+<dialog id="dlgPick" class="sheet">
+  <form method="dialog" class="dlg">
+    <div class="sh-head"><h2 id="pkTitle"></h2><button value="cancel" class="txt">나중에</button></div>
+    <p class="muted" id="pkInfo"></p>
+    <div class="pk-val mono" id="pkVal"></div>
+    <div class="stepper" id="pkStep"><button type="button" data-d="-60">−60</button><button type="button" data-d="-30">−30</button><button type="button" data-d="-10">−10</button><button type="button" data-d="10">+10</button><button type="button" data-d="30">+30</button><button type="button" data-d="60">+60</button></div>
+    <div class="dlg-btns"><span class="sp"></span><button value="ok" class="primary" id="pkOk">정하기</button></div>
+  </form>
+</dialog>
+
 <!-- 타이머 과목 고르기 -->
 <dialog id="dlgTmrSubj" class="sheet">
   <form method="dialog" class="dlg">

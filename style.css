@@ -249,8 +249,17 @@ body.editing .fw-col{cursor:pointer}
 .tmr-s{border:0;background:none;padding:4px 0;font-size:14px;color:var(--sub);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tmr.on .tmr-s{color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px}
 .tmr-t{font-size:17px;font-weight:500}
+.tmr.lk .tmr-go{background:#e1401f;border-color:#e1401f;color:#fff}
 .tmr-wk{margin-left:auto;border:0;background:none;font-size:13px;color:var(--sub);padding:4px 0;white-space:nowrap}
 .tmr-wk b{color:var(--ink);font-weight:500;font-family:var(--mono)}
+.pk-val{font-size:40px;text-align:center;margin:10px 0}
+#pkStep{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}
+#pkStep button{border:1px solid var(--line);background:var(--bg);border-radius:6px;padding:8px 10px;font-family:var(--mono);font-size:14px}
+.st-tip{border:1px solid var(--ink);border-radius:6px;padding:10px 12px;font-size:13px;margin:14px 0 4px;display:flex;align-items:center;gap:10px}
+.st-tip span{flex:1}
+.st-apps{display:grid;grid-template-columns:1fr auto;gap:5px 12px;font-size:13px}
+.st-apps em{font-style:normal;font-family:var(--mono);color:var(--sub);font-size:12px;text-align:right}
+.st-retro{width:100%;min-height:70px}
 /* 공부 기록 */
 .st-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
 .st-nav .txt{font-size:22px;padding:2px 12px;line-height:1}
