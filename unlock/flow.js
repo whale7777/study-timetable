@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id);
 const BASE = location.pathname.replace(/unlock\/.*$/, "unlock/");
 const token = () => sessionStorage.getItem("tt.flow") || "";
 const ERR = {flow_invalid:"처음부터 다시 해야 합니다.", flow_expired:"20분이 지나 처음부터 다시 해야 합니다.", flow_order:"단계를 건너뛸 수 없습니다.",
-  flow_too_fast:"너무 빠릅니다. 글을 끝까지 읽어 주십시오.", flow_answer:"문장이 정확하지 않습니다. 한 글자도 다르면 안 됩니다.", login_required:"로그인이 풀렸습니다. 처음부터 다시 해 주십시오."};
+  flow_too_fast:"너무 빠릅니다. 글을 끝까지 읽어 주십시오.", flow_answer:"문장이 정확하지 않습니다. 한 글자도 다르면 안 됩니다.", login_required:"로그인이 풀렸습니다. 처음부터 다시 해 주십시오.",
+  extreme_mode:"익스트림 잠금이라 해제 코드가 없습니다. 부모님 앱에서만 풀 수 있습니다."};
 const errMsg = e => { const k = Object.keys(ERR).find(k => (e && e.message || "").includes(k)); return k ? ERR[k] : "실패했습니다: " + (e && e.message); };
 
 // 복사·선택·우클릭·끌기 막기
@@ -39,4 +40,25 @@ function waitBtn(btn, sec, label){
     if(l <= 0){ clearInterval(t); btn.disabled = false; btn.textContent = label; return; }
     btn.textContent = `${label} (${l}초)`;
   }, 200);
+}
+
+/* 꾹 누르기: 손가락이 조금 움직이거나 브라우저가 길게 누르기 메뉴를 띄워도 끊기지 않게
+   터치 이벤트로 직접 셈 (pointercancel·pointerleave에 의존하지 않음) */
+function holdable(el, on, off){
+  let down = false;
+  const start = e => { e.preventDefault(); if(!down){ down = true; on(); } };
+  const end = e => { if(e.type.startsWith("touch") && e.targetTouches && e.targetTouches.length) return; if(down){ down = false; off(); } };
+  el.style.touchAction = "none";
+  el.addEventListener("touchstart", start, {passive:false});
+  el.addEventListener("touchend", end); el.addEventListener("touchcancel", end);
+  el.addEventListener("touchmove", e => e.preventDefault(), {passive:false});
+  el.addEventListener("mousedown", start); window.addEventListener("mouseup", end);
+  el.addEventListener("contextmenu", e => e.preventDefault());
+  return () => down;
+}
+// 버튼을 ms 동안 계속 누르면 done
+function holdFor(btn, bar, ms, done){
+  let t0 = 0, raf = 0;
+  const tick = () => { const p = Math.min(1, (Date.now()-t0)/ms); bar.style.width = (p*100)+"%"; if(p >= 1){ cancelAnimationFrame(raf); bar.style.width = "0"; done(); } else raf = requestAnimationFrame(tick); };
+  holdable(btn, () => { t0 = Date.now(); raf = requestAnimationFrame(tick); }, () => { cancelAnimationFrame(raf); bar.style.width = "0"; });
 }

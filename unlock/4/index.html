@@ -28,13 +28,6 @@
   $("no").onclick = giveUp;
   holdFor($("hold"), $("hb"), 3000, issue);
 })();
-function holdFor(btn, bar, ms, done){
-  let t0 = 0, raf = 0;
-  const tick = () => { const p = Math.min(1, (Date.now()-t0)/ms); bar.style.width = (p*100)+"%"; if(p >= 1){ stop(); done(); } else raf = requestAnimationFrame(tick); };
-  const start = e => { e.preventDefault(); t0 = Date.now(); raf = requestAnimationFrame(tick); };
-  const stop = () => { cancelAnimationFrame(raf); bar.style.width = "0"; };
-  btn.addEventListener("pointerdown", start); ["pointerup","pointerleave","pointercancel"].forEach(ev => btn.addEventListener(ev, stop));
-}
 async function issue(){
   const {data, error} = await SB.rpc("tt_unlock_issue", {p_token: token()});
   if(error){ $("err").textContent = errMsg(error); return; }
@@ -67,8 +60,8 @@ function show(code){
   };
   blank();
   const peek = $("peek");
-  const on = e => { e.preventDefault(); draw(); }, off = () => blank();
-  peek.addEventListener("pointerdown", on); ["pointerup","pointerleave","pointercancel"].forEach(ev => peek.addEventListener(ev, off));
+  const off = () => blank();
+  holdable(peek, draw, off);
   window.addEventListener("blur", off); document.addEventListener("visibilitychange", off);
   document.addEventListener("keyup", e => { if(e.key === "PrintScreen"){ off(); try{ navigator.clipboard.writeText(""); }catch{} } });
   const t = setInterval(() => {

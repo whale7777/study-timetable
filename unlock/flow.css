@@ -29,3 +29,12 @@ p{font-size:15px;line-height:1.6;color:#333;margin:0 0 10px}
 .hold{position:relative;overflow:hidden;border:1.5px solid var(--red);color:var(--red);background:#fff;border-radius:6px;padding:14px;font:inherit;font-weight:600;font-size:15px;cursor:pointer}
 .hold i{position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(225,64,31,.12)}
 canvas{display:block;width:100%;border:1px solid var(--line);border-radius:6px;background:#fafafa;margin:8px 0}
+.hold{touch-action:none}
+.quote{border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin:6px 0 8px}
+.quote b{display:block;font-size:16px;line-height:1.5;font-weight:600}
+.quote small{display:block;color:var(--sub);font-size:12px;margin-top:4px}
+.pads{display:flex;gap:10px;margin:12px 0 4px}
+.pad{flex:1;height:150px;border:1.5px dashed #bbb;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--sub);font-size:14px;touch-action:none;-webkit-user-select:none;user-select:none}
+.pad.on{border-style:solid;border-color:var(--ink);color:var(--ink);background:#f3f3f3}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;width:0;background:var(--ink)}
