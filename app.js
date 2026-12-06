@@ -1534,9 +1534,8 @@ window.TT = {
       if(loosens(before, lockCover())){
         restoreState(snap);
         localStorage.setItem("tt.ttPending", JSON.stringify(pickTimetable(d)));
-        const at = window.__ttRemoteAt;
-        // 다른 기기에서 해제 코드를 넣고 바꾼 거면 바로 적용, 아니면 보류
-        (window.ttGrantCheck ? window.ttGrantCheck(at) : Promise.resolve(false)).then(ok => {
+        // 다른 기기에서 미션·해제 코드로 푼 바로 그 변경이면 바로 적용, 아니면 보류
+        Promise.resolve(!!window.__ttRemoteGranted).then(ok => {
           if(ok){ TT.applyPendingTimetable(); toast("다른 기기에서 해제 코드로 바꾼 시간표를 적용했어"); }
           else toast("다른 기기에서 바꾼 시간표가 공부 잠금 시간을 줄여서 이 기기에선 보류했어 (설정 › 공부 잠금)");
         });
