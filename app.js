@@ -841,7 +841,7 @@ const FONTS = {
   pen:{l:"나눔펜 (손글씨)", f:"'Nanum Pen Script', cursive", g:"Nanum+Pen+Script", kr:true},
   system:{l:"폰 기본", f:"system-ui, sans-serif", g:null, kr:true},
 };
-const FOCUS_DEF = {font:"plex", subFont:"sansKR", size:22, weight:500, track:0, fmt:"left", secs:true,
+const FOCUS_DEF = {type:"digits", font:"plex", subFont:"sansKR", size:22, weight:500, track:0, fmt:"left", secs:true,
   bg:"#151515", fg:"#ffffff", accent:"#e1401f", barH:3,
   show:{label:true, subj:true, goal:true, bar:true, next:true, dday:true, motto:true, clock:false}};
 const FOCUS_PRESETS = [
@@ -850,6 +850,39 @@ const FOCUS_PRESETS = [
   {n:"종이", bg:"#f4efe3", fg:"#2b2620", accent:"#a0522d"}, {n:"진회색", bg:"#2a2a2e", fg:"#e8e8ea", accent:"#6aa8ff"},
   {n:"자정", bg:"#000000", fg:"#d0d0d0", accent:"#ffffff"}, {n:"버건디", bg:"#3b0d16", fg:"#f6e7ea", accent:"#ffb4c0"},
 ];
+/* 집중 화면 유형: 숫자 / 링 / 타임 타이머(원판) / 넘김 시계 / 큰 막대 / 점(1분=1점) / 글로 */
+const FOCUS_TYPES = {digits:"숫자", ring:"링", disc:"원판 타이머", flip:"넘김 시계", bar:"큰 막대", dots:"점", words:"글로"};
+// 타이머 크기 대비 차지하는 높이·폭 (화면 안에 들어가게 크기를 줄이는 데 씀)
+const VIS_H = {digits:1.1, ring:2.45, disc:2.8, flip:1.35, bar:1.0, dots:1.5, words:.8};
+const visW = (t, chars) => ({ring:2.45, disc:2.3, dots:2.4, words:4.2, flip:chars * .9}[t] || chars * .62);
+function focusVis(type, o){         // o = {left, total, text}  (ms)
+  const frac = o.total > 0 ? Math.min(1, Math.max(0, 1 - o.left / o.total)) : 0;
+  if(type === "ring"){
+    const C = 2 * Math.PI * 45;
+    return `<div class="v-ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" class="trk"/><circle cx="50" cy="50" r="45" class="prg" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * frac).toFixed(1)}"/></svg><b>${o.text}</b></div>`;
+  }
+  if(type === "disc"){
+    const m = Math.min(60, o.left / 60000), a = m / 60 * 2 * Math.PI;
+    const x = 50 - 40 * Math.sin(a), y = 50 - 40 * Math.cos(a);
+    const sector = m <= 0 ? "" : m >= 60 ? `<circle cx="50" cy="50" r="40" class="sec"/>` : `<path class="sec" d="M50 50 L50 10 A40 40 0 ${a > Math.PI ? 1 : 0} 0 ${x.toFixed(2)} ${y.toFixed(2)} Z"/>`;
+    const ticks = Array.from({length: 60}, (_, i) => { const t = i / 60 * 2 * Math.PI, r1 = i % 5 ? 43 : 41.5;
+      return `<line x1="${(50 - r1*Math.sin(t)).toFixed(2)}" y1="${(50 - r1*Math.cos(t)).toFixed(2)}" x2="${(50 - 45*Math.sin(t)).toFixed(2)}" y2="${(50 - 45*Math.cos(t)).toFixed(2)}" class="${i % 5 ? "tk" : "tk5"}"/>`; }).join("");
+    const nums = Array.from({length: 12}, (_, i) => { const t = i / 12 * 2 * Math.PI; return `<text x="${(50 - 48.5*Math.sin(t)).toFixed(1)}" y="${(51.6 - 48.5*Math.cos(t)).toFixed(1)}">${i * 5}</text>`; }).join("");
+    return `<div class="v-disc"><svg viewBox="-4 -4 108 108"><circle cx="50" cy="50" r="45" class="face"/>${sector}${ticks}${nums}<circle cx="50" cy="50" r="3" class="hub"/></svg></div>`;
+  }
+  if(type === "flip") return `<div class="v-flip">${[...o.text].map(c => /\d/.test(c) ? `<span>${c}</span>` : `<i>${c}</i>`).join("")}</div>`;
+  if(type === "bar") return `<div class="v-bar"><i style="width:${(frac * 100).toFixed(1)}%"></i><b>${o.text}</b></div>`;
+  if(type === "dots"){
+    const n = Math.max(1, Math.min(90, Math.round(o.total / 60000))), done = Math.min(n, Math.floor((o.total - o.left) / 60000));
+    return `<div class="v-dots" style="--cols:${Math.min(10, n)}">${Array.from({length: n}, (_, i) => `<i class="${i < done ? "on" : ""}"></i>`).join("")}</div>`;
+  }
+  if(type === "words"){
+    const m = Math.ceil(o.left / 60000);
+    return `<div class="v-words">${!o.total ? "쉬는 시간" : m <= 1 ? "곧 끝나" : m >= 60 ? `${Math.floor(m/60)}시간 ${m%60 ? m%60 + "분 " : ""}남았어` : `${m}분 남았어`}</div>`;
+  }
+  return "";
+}
+TT_SET.focusVis = focusVis;
 function fcfg(){
   const f = Object.assign({}, FOCUS_DEF, set.focus || {});
   f.show = Object.assign({}, FOCUS_DEF.show, (set.focus && set.focus.show) || {});
@@ -860,6 +893,7 @@ function fcfg(){
     if(set.focusTheme === "light"){ f.bg = "#ffffff"; f.fg = "#151515"; }
   }
   if(!FONTS[f.font]) f.font = "plex";
+  if(!FOCUS_TYPES[f.type]) f.type = "digits";
   if(!FONTS[f.subFont]) f.subFont = "sansKR";
   return f;
 }
@@ -880,7 +914,8 @@ function applyFocusStyle(){
   r.setProperty("--fc-sub-font", FONTS[f.subFont].f);
   // 화면 폭에 비례. 글자 수에 맞춰 옆으로 안 넘치게, 세로는 화면 높이의 46%까지
   const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
-  const wCap = (92 / (chars * 0.62)).toFixed(1);
+  const wCap = (92 / visW(f.type, chars)).toFixed(1);
+  Object.keys(FOCUS_TYPES).forEach(t => document.body.classList.toggle("fv-" + t, t === f.type));
   r.setProperty("--fc-size", `min(${f.size}vw, ${wCap}vw, ${focusHCap(f).toFixed(1)}vh)`);
   r.setProperty("--fc-weight", f.weight);
   r.setProperty("--fc-track", (f.track / 100) + "em");
@@ -892,7 +927,7 @@ function applyFocusStyle(){
 // 보이는 줄이 많을수록 타이머를 줄여서 화면 높이(86%) 안에 다 들어가게 (타이머 높이 대비 각 줄 높이)
 function focusHCap(f){
   const add = {label:.2, subj:.42, goal:.24, bar:.12, next:.26, dday:.18, motto:.34};
-  const sum = 1.1 + Object.keys(add).reduce((t, k) => t + (f.show[k] ? add[k] : 0), 0);
+  const sum = (VIS_H[f.type] || 1.1) + Object.keys(add).reduce((t, k) => t + (f.show[k] ? add[k] : 0), 0);
   return 86 / sum;
 }
 // 집중 화면 시간 글자 (app-native가 부름)
@@ -941,7 +976,7 @@ function drawFocusSet(){
   $("fcSize").value = f.size;
   { // 이 화면에서 실제로 되는 크기 (넘치지 않게 줄어든 경우 알려 줌)
     const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
-    const eff = Math.min(f.size, 92 / (chars * 0.62), focusHCap(f) * innerHeight / innerWidth);
+    const eff = Math.min(f.size, 92 / visW(f.type, chars), focusHCap(f) * innerHeight / innerWidth);
     $("fcSizeV").textContent = eff < f.size - 0.5 ? `${f.size}% → 이 화면에선 ${Math.round(eff)}%가 최대 (보일 것을 줄이면 더 커져)` : `${f.size}%`;
   }
   $("fcWeight").value = f.weight; $("fcWeightV").textContent = f.weight;
@@ -949,6 +984,7 @@ function drawFocusSet(){
   $("fcBar").value = f.barH; $("fcBarV").textContent = `${f.barH}px`;
   $("fcSecs").checked = f.secs;
   document.querySelectorAll("#fcFmt [data-v]").forEach(b => b.classList.toggle("on", b.dataset.v === f.fmt));
+  $("fcType").innerHTML = Object.entries(FOCUS_TYPES).map(([k, n]) => `<button type="button" data-type="${k}" class="${k === f.type ? "on" : ""}">${n}</button>`).join("");
   $("fcBg").value = f.bg; $("fcFg").value = f.fg; $("fcAccent").value = f.accent;
   $("fcPresets").innerHTML = FOCUS_PRESETS.map((p, i) => `<button type="button" data-p="${i}" style="background:${p.bg};color:${p.fg};border-color:${p.accent}" class="${p.bg === f.bg && p.fg === f.fg ? "on" : ""}">${p.n}</button>`).join("");
   document.querySelectorAll("#fcShow [data-show]").forEach(c => c.checked = !!f.show[c.dataset.show]);
@@ -956,13 +992,15 @@ function drawFocusSet(){
   // 미리보기: 패드 가로(16:10) 화면을 줄여서 보여 줌
   const pv = $("fcPreview"), w = pv.clientWidth || 340, h = w * 10 / 16;
   const chars = f.fmt === "clock" ? (f.secs ? 8 : 5) : (f.secs ? 5 : 2);
-  const vw = w / 100, vh = h / 100, size = Math.min(f.size * vw, 92 / (chars * 0.62) * vw, focusHCap(f) * vh);
+  const vw = w / 100, vh = h / 100, size = Math.min(f.size * vw, 92 / visW(f.type, chars) * vw, focusHCap(f) * vh);
   pv.style.height = h + "px"; pv.style.background = f.bg; pv.style.color = f.fg;
   pv.style.setProperty("--pv", size + "px");
   const show = (cls, on) => pv.querySelector(cls).style.display = on ? "" : "none";
   show(".p-label", f.show.label); show(".p-subj", f.show.subj); show(".p-goal", f.show.goal); show(".p-bar", f.show.bar);
   show(".p-next", f.show.next); show(".p-dday", f.show.dday); show(".p-motto", f.show.motto); show(".p-clock", f.show.clock);
   $("pvTime").textContent = f.fmt === "clock" ? (f.secs ? "02:32:41" : "02:32") : f.fmt === "elapsed" ? (f.secs ? "22:54" : "22") : (f.secs ? "27:06" : "27");
+  pv.className = "fc-preview pt-" + f.type;
+  $("pvVis").innerHTML = focusVis(f.type, {left: 27*60000 + 6000, total: 50*60000, text: $("pvTime").textContent});
 }
 $("fcFonts").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if(b) setF({font: b.dataset.k}); });
 $("fcSubFonts").addEventListener("click", e => { const b = e.target.closest("[data-k]"); if(b) setF({subFont: b.dataset.k}); });
@@ -972,6 +1010,7 @@ $("fcTrack").addEventListener("input", e => setF({track: +e.target.value}));
 $("fcBar").addEventListener("input", e => setF({barH: +e.target.value}));
 $("fcSecs").addEventListener("change", e => setF({secs: e.target.checked}));
 $("fcFmt").addEventListener("click", e => { const b = e.target.closest("[data-v]"); if(b) setF({fmt: b.dataset.v}); });
+$("fcType").addEventListener("click", e => { const b = e.target.closest("[data-type]"); if(b) setF({type: b.dataset.type}); });
 $("fcPresets").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if(!b) return; const p = FOCUS_PRESETS[+b.dataset.p]; setF({bg: p.bg, fg: p.fg, accent: p.accent}); });
 [["fcBg","bg"],["fcFg","fg"],["fcAccent","accent"]].forEach(([id, k]) => $(id).addEventListener("input", e => setF({[k]: e.target.value})));
 $("fcShow").addEventListener("change", e => { const c = e.target.closest("[data-show]"); if(c) setF({show: {[c.dataset.show]: c.checked}}); });
@@ -1407,8 +1446,11 @@ window.TT = {
   locks: s => locks(s),
   lockLevel: () => ["weak","strong","extreme"].includes(set.lockLevel) ? set.lockLevel : "weak",
   setLockLevel(v){ set.lockLevel = v; save(); render(); },
+  setSet(patch){ Object.assign(set, patch); save(); render(); },
   motto: () => (set.motto || "").trim(),
   focusTime: (cur, now) => TT_SET.focusTime(cur, now),
+  focusType: () => fcfg().type,
+  focusVis: (t, o) => focusVis(t, o),
   nextDday: () => { const x = upcomingDdays()[0]; return x ? `${x.name} ${ddText(x.n)}` : ""; },
   // 보류된 시간표(다른 기기에서 잠금을 줄이는 변경)를 적용 — 해제 코드 확인 뒤 부름
   applyPendingTimetable(){ const p = JSON.parse(localStorage.getItem("tt.ttPending") || "null"); if(p){ applyTimetable(p); localStorage.removeItem("tt.ttPending"); save(); render(); scheduleNative(); } },

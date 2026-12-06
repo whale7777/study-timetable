@@ -155,13 +155,15 @@
       <div class="fc-preview" id="fcPreview">
         <span class="p-clock" id="pvClock">02:32</span>
         <span class="p-label">공부 중</span><span class="p-subj">수학</span><span class="p-goal">대수 6단원 다 풀기</span>
-        <b class="p-time" id="pvTime">27:06</b><i class="p-bar"><i></i></i>
+        <div class="p-vis" id="pvVis"></div><b class="p-time" id="pvTime">27:06</b><i class="p-bar"><i></i></i>
         <span class="p-next">다음: 물리 08:30</span><span class="p-dday">기말고사 D-8</span><span class="p-motto">오늘 미룬 건 내일의 나를 괴롭힌다</span>
       </div>
       <p class="muted" style="margin:4px 0 0">위 미리보기는 패드 가로 화면 비율이야.</p>
 
       <div class="list-h">타이머 크기 <b class="mono" id="fcSizeV" style="margin-left:auto;color:var(--ink)"></b></div>
       <input type="range" id="fcSize" class="rng" min="10" max="45" step="1">
+      <div class="list-h">화면 유형</div>
+      <div class="fc-types" id="fcType"></div>
       <div class="list-h">시간 표시</div>
       <div class="seg wide" id="fcFmt"><button type="button" data-v="left">남은 시간</button><button type="button" data-v="elapsed">지난 시간</button><button type="button" data-v="clock">지금 시각</button></div>
       <div class="list">
