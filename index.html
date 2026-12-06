@@ -47,6 +47,14 @@
     </div>
   </section>
 
+  <!-- 공부 타이머: 직접 눌러서 켜고 끔 -->
+  <div class="tmr" id="tmr">
+    <button type="button" class="tmr-go" id="tmrGo"></button>
+    <button type="button" class="tmr-s" id="tmrSubj"></button>
+    <b class="mono tmr-t" id="tmrT"></b>
+    <button type="button" class="tmr-wk" id="tmrWk"></button>
+  </div>
+
   <div class="viewbar">
     <div class="seg">
       <button id="tabDay">일</button>
@@ -67,6 +75,23 @@
   <div class="totals" id="totals"></div>
   <p class="note">00~02시 교시는 전날 칸에 들어가 있어. 03시부터 다음 첫 교시까지는 밤 칸(처음엔 취침, 잠금 없음). 점선은 이번 주만 바꾼 것.</p>
 </main>
+
+<!-- 공부 통계 -->
+<dialog id="dlgStats" class="sheet tall">
+  <div class="dlg">
+    <div class="sh-head"><h2>공부 기록</h2><button type="button" class="txt" id="stClose">닫기</button></div>
+    <div class="st-nav"><button type="button" class="txt" id="stPrev" aria-label="지난주">‹</button><span class="mono" id="stRange"></span><button type="button" class="txt" id="stNext" aria-label="다음 주">›</button></div>
+    <div id="stBody"></div>
+  </div>
+</dialog>
+
+<!-- 타이머 과목 고르기 -->
+<dialog id="dlgTmrSubj" class="sheet">
+  <form method="dialog" class="dlg">
+    <div class="sh-head"><h2>무슨 공부?</h2><button value="cancel" class="txt">취소</button></div>
+    <div class="chips" id="tsChips"></div>
+  </form>
+</dialog>
 
 <!-- 칸 편집 -->
 <dialog id="dlgEdit" class="sheet">
@@ -92,15 +117,25 @@
   <div class="dlg">
     <section class="pane" data-pane="main">
       <div class="sh-head"><h2>설정</h2><button type="button" class="txt" data-close>닫기</button></div>
-      <div class="list" id="setMain">
-        <button type="button" class="li" data-go="subjects"><span>과목</span><em id="vSubj"></em></button>
-        <button type="button" class="li" data-go="motto"><span>다짐 문구·D-day</span><em id="vMotto"></em></button>
-        <button type="button" class="li" data-go="focus" id="rowFocus" hidden><span>집중 화면</span><em id="vFocus"></em></button>
-        <button type="button" class="li" data-go="layout"><span>시간표 형태</span><em id="vLayout"></em></button>
-        <button type="button" class="li" data-go="mode"><span>교시 방식</span><em id="vMode"></em></button>
-        <button type="button" class="li" data-go="alarm"><span>알람</span><em id="vAlarm"></em></button>
-        <button type="button" class="li" data-go="backup"><span>설정 내보내기·불러오기</span><em></em></button>
-        <button type="button" class="li" data-go="data"><span>시간표 초기화</span><em></em></button>
+      <div id="setMain" class="set-main">
+        <div class="list-h">시간표</div>
+        <div class="list" id="grpTT">
+          <button type="button" class="li" data-go="layout"><span>형태·교시 방식</span><em id="vLayout"></em></button>
+          <button type="button" class="li" data-go="subjects"><span>과목</span><em id="vSubj"></em></button>
+        </div>
+        <div class="list-h">공부 관리</div>
+        <div class="list" id="grpMng">
+          <button type="button" class="li" data-go="alarm"><span>알람</span><em id="vAlarm"></em></button>
+        </div>
+        <div class="list-h">화면</div>
+        <div class="list" id="grpView">
+          <button type="button" class="li" data-go="focus" id="rowFocus" hidden><span>집중 화면</span><em id="vFocus"></em></button>
+          <button type="button" class="li" data-go="motto"><span>다짐 문구·D-day</span><em id="vMotto"></em></button>
+        </div>
+        <div class="list-h">데이터</div>
+        <div class="list" id="grpEtc">
+          <button type="button" class="li" data-go="backup"><span>백업·되돌리기·초기화</span><em></em></button>
+        </div>
       </div>
     </section>
 
@@ -176,17 +211,14 @@
     </section>
 
     <section class="pane" data-pane="layout" hidden>
-      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>시간표 형태</h2></div>
+      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>형태·교시 방식</h2></div>
       <div class="list">
         <button type="button" class="li opt" data-layout="school"><span>학교 시간 비우기<small>학교 시간은 빈칸, 저녁·밤만 1시간 칸 (처음 시간표)</small></span></button>
         <button type="button" class="li opt" data-layout="full"><span>하루 전체 1시간 칸<small>06시~02시를 1시간씩. 평일 낮은 '학교' 칸이라 방학엔 과목으로 바꿔 쓰면 돼</small></span></button>
         <button type="button" class="li opt" data-layout="free"><span>자유 일정<small>요일마다 교시 시작·끝을 직접 정해 (예: 물리 9:10~9:45). 빈 시간은 자유 시간</small></span></button>
       </div>
       <p class="muted pad">형태마다 시간표를 따로 저장해서, 바꿔도 다른 형태의 시간표는 그대로 남아.</p>
-    </section>
-
-    <section class="pane" data-pane="mode" hidden>
-      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>교시 방식</h2></div>
+      <div class="list-h">교시 방식 <em id="vMode" style="font-style:normal;margin-left:6px"></em></div>
       <div class="list">
         <button type="button" class="li opt" data-mode="std"><span>기본<small>50분 공부, 10분 휴식</small></span></button>
         <button type="button" class="li opt" data-mode="pomo"><span>뽀모도로<small>25분 공부, 5분 휴식 두 번</small></span></button>
@@ -215,7 +247,7 @@
     </section>
 
     <section class="pane" data-pane="backup" hidden>
-      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>내보내기·불러오기</h2></div>
+      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>백업·되돌리기·초기화</h2></div>
       <p class="muted">시간표(세 형태 모두)·이번 주만 바꾼 칸·교시 방식·알람·완료 기록·교시 목표·잠금 설정(허용 앱·해제 시간·휴식 잠금)을 JSON 파일 하나로. 공부 잠금 켜짐 여부는 빠져.</p>
       <div class="list">
         <button type="button" class="li act" id="bkExport"><span>내보내기<small>앱: 다운로드 폴더에 저장</small></span></button>
@@ -229,10 +261,12 @@
       <div class="list-h">또는 JSON 붙여넣기</div>
       <textarea id="bkPaste" class="field" rows="4" placeholder='{"format":"study-timetable-settings", ...}'></textarea>
       <div class="dlg-btns"><span class="sp"></span><button type="button" class="ghost" id="bkPasteGo">붙여넣은 걸로 불러오기</button></div>
+      <div class="list-h">초기화</div>
+      <div class="list"><button type="button" class="li" data-go="data"><span>시간표 초기화</span><em></em></button></div>
     </section>
 
     <section class="pane" data-pane="data" hidden>
-      <div class="sh-head"><button type="button" class="back" data-back>설정</button><h2>시간표 초기화</h2></div>
+      <div class="sh-head"><button type="button" class="back" data-go="backup">백업</button><h2>시간표 초기화</h2></div>
       <div class="list">
         <button type="button" class="li act" id="stClearOnce">이번 주만 바꾼 칸 지우기</button>
         <button type="button" class="li act danger" id="stReset">처음 시간표로 되돌리기</button>

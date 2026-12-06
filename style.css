@@ -238,6 +238,36 @@ body.editing .fw-col{cursor:pointer}
 .dd-add{display:grid;grid-template-columns:1fr 148px auto;gap:6px;margin-top:10px;align-items:center}
 .dd-add .field{margin:0}
 .tot-day{font-size:13px;color:var(--sub);margin-bottom:8px}
+.set-main .list-h:first-child{margin-top:4px}
+.set-main .list{margin-bottom:2px}
+/* 공부 타이머 */
+.tmr{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);margin:0 -16px;padding:10px 16px}
+.tmr-go{flex:none;border:1.5px solid var(--ink);background:var(--bg);border-radius:6px;padding:8px 14px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;gap:7px}
+.tmr-go i{width:9px;height:9px;background:var(--ink);border-radius:50%}
+.tmr.on .tmr-go{background:var(--ink);color:#fff}
+.tmr.on .tmr-go i{border-radius:1px;background:#fff}
+.tmr-s{border:0;background:none;padding:4px 0;font-size:14px;color:var(--sub);min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tmr.on .tmr-s{color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px}
+.tmr-t{font-size:17px;font-weight:500}
+.tmr-wk{margin-left:auto;border:0;background:none;font-size:13px;color:var(--sub);padding:4px 0;white-space:nowrap}
+.tmr-wk b{color:var(--ink);font-weight:500;font-family:var(--mono)}
+/* 공부 기록 */
+.st-nav{display:flex;align-items:center;justify-content:space-between;margin:2px 0 10px}
+.st-nav .txt{font-size:22px;padding:2px 12px;line-height:1}
+.st-nav span{font-size:14px}
+.st-big{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.st-big b{font-family:var(--mono);font-size:30px;font-weight:500;letter-spacing:-.02em}
+.st-big span{font-size:13px;color:var(--sub)}
+.st-h{font-size:12px;color:var(--sub);margin:20px 0 6px;display:flex;justify-content:space-between}
+.st-chart{display:block;width:100%;height:auto;overflow:visible}
+.st-chart text{font-family:var(--mono);font-size:11px;fill:var(--sub)}
+.st-sub{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:13px}
+.st-sub i{display:block;height:8px;border-radius:2px}
+.st-sub em{font-style:normal;font-family:var(--mono);color:var(--sub);font-size:12px}
+.st-log{font-size:13px}
+.st-log .li{padding:9px 0}
+.st-log .li small{display:block;color:var(--sub);font-family:var(--mono);font-size:12px}
+.st-empty{color:var(--sub);font-size:13px;padding:14px 0}
 .tot-day b{color:var(--ink);font-weight:500}
 /* 집중 화면 미리보기 */
 .fc-preview{background:#151515;color:#fff;border-radius:8px;padding:18px;text-align:center;margin:6px 0 4px}
